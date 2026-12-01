@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 
 @Slf4j
@@ -40,7 +41,7 @@ public class OrderServiceImpl implements OrderService {
         orderEntity.setNickName("tikeyc");
         orderEntity.setAddress("广州");
         // 查询商品列表
-        orderEntity.setProductList(null);
+        orderEntity.setProductList(Arrays.asList(productEntity));
 
         return orderEntity;
     }
