@@ -1,4 +1,4 @@
-package com.tikeyc.order.exception;
+package com.tikeyc.order.exception.sentinel;
 
 import com.alibaba.csp.sentinel.adapter.spring.webmvc_v6x.callback.BlockExceptionHandler;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
 
 import java.io.PrintWriter;
 
+/**
+ * 自定义限流处理类
+ * Web接口限流处理类
+ */
 @Component
 public class MyBlockExceptionHandler implements BlockExceptionHandler {
     private ObjectMapper objectMapper = new ObjectMapper();
