@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -13,6 +14,15 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public ProductEntity getProduct(Long productId) {
         log.info("查询商品: {}", productId);
-        return new ProductEntity(productId, BigDecimal.valueOf(100), "商品" + productId, 100);
+        ProductEntity productEntity = new ProductEntity(productId, BigDecimal.valueOf(100), "商品" + productId, 100);
+
+        // 模拟read-timeout
+//        try {
+//            TimeUnit.SECONDS.sleep(100);
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
+
+        return productEntity;
     }
 }

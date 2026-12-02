@@ -5,8 +5,9 @@ spring:
         config:
           default:
             logger-level: full
-            connect-timeout: 3000
-            read-timeout: 50000
+            connect-timeout: 2000
+            read-timeout: 2000
+#            retryer: feign.retryer.default
           service-product:
             logger-level: full
             connect-timeout: 3000

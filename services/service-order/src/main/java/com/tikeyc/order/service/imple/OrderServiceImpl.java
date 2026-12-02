@@ -40,6 +40,12 @@ public class OrderServiceImpl implements OrderService {
     public OrderEntity createOrder(Long productId, Long userId) {
 //        ProductEntity productEntity = getProductFromRemoteWithLoadBalancerAnnotation(productId);
         ProductEntity productEntity = productFeignClient.getProductById(productId);
+        // 模拟read-timeout
+//        try {
+//            new Thread().sleep(2000);
+//        } catch (InterruptedException e) {
+//            throw new RuntimeException(e);
+//        }
 
         OrderEntity orderEntity = new OrderEntity();
         orderEntity.setId(1L);
