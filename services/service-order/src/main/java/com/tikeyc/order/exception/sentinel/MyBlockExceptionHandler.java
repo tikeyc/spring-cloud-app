@@ -12,7 +12,7 @@ import java.io.PrintWriter;
 
 /**
  * 自定义限流处理类
- * Web接口限流处理类
+ * Web接口限流处理类(QPS、线程数、流控)
  */
 @Component
 public class MyBlockExceptionHandler implements BlockExceptionHandler {

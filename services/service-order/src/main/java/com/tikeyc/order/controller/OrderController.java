@@ -1,5 +1,6 @@
 package com.tikeyc.order.controller;
 
+import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.tikeyc.order.bean.OrderEntity;
 import com.tikeyc.order.properties.OrderProperties;
 import com.tikeyc.order.service.OrderService;
