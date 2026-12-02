@@ -23,6 +23,9 @@ public class ProductServiceImpl implements ProductService {
 //            throw new RuntimeException(e);
 //        }
 
+        // 模拟异常
+//        System.out.println(10 / 0);
+
         return productEntity;
     }
 }
