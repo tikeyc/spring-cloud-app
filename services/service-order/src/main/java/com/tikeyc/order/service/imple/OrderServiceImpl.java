@@ -1,6 +1,7 @@
 package com.tikeyc.order.service.imple;
 
 import com.tikeyc.order.bean.OrderEntity;
+import com.tikeyc.order.feign.ProductFeignClient;
 import com.tikeyc.order.service.OrderService;
 import com.tikeyc.product.bean.ProductEntity;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +28,9 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     private LoadBalancerClient loadBalancerClient;
 
+    @Autowired
+    private ProductFeignClient productFeignClient;
+
     @Override
     public OrderEntity getOrder() {
         return null;
@@ -34,7 +38,8 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderEntity createOrder(Long productId, Long userId) {
-        ProductEntity productEntity = getProductFromRemoteWithLoadBalancerAnnotation(productId);
+//        ProductEntity productEntity = getProductFromRemoteWithLoadBalancerAnnotation(productId);
+        ProductEntity productEntity = productFeignClient.getProductById(productId);
 
         OrderEntity orderEntity = new OrderEntity();
         orderEntity.setId(1L);
@@ -49,6 +54,7 @@ public class OrderServiceImpl implements OrderService {
 
         return orderEntity;
     }
+
     /**
      * 使用负载均衡器获取远程服务(基于注解的负载均衡器给 restTemplate 添加@LoadBalanced)
      * @param productId
