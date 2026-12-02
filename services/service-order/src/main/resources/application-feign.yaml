@@ -7,7 +7,9 @@ spring:
             logger-level: full
             connect-timeout: 2000
             read-timeout: 2000
-#            retryer: feign.retryer.default
+#            retryer: feign.retryer.default #去类中查找重试器
+#            request-interceptors:
+#              - com.tikeyc.order.interceptor.XTokenRequestInterceptor #去类中查找请求拦截器
           service-product:
             logger-level: full
             connect-timeout: 3000
