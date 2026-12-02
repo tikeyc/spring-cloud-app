@@ -1,0 +1,26 @@
+spring:
+  cloud:
+    gateway:
+      globalcors: # 全局 CORS 配置, 前端请求允许跨域
+        cors-configurations:
+          '[/**]':
+          allowed-origin-patterns: '*' # 允许所有来源跨域
+          allowed-headers: '*' # 允许所有请求头
+          allowed-methods: '*' # 允许所有请求方法
+
+      routes: # 路由配置， 匹配规则从上到下
+        - id: order-route # 路由ID
+          # 目标服务
+          uri: lb://service-order
+          # 目标服务的路由规则
+          predicates:
+            - Path=/api/order/**
+          filters:
+            - OnceToken=X-Response-Token, jwt
+        - id: product-route
+          uri: lb://service-product
+          predicates:
+            - Path=/api/product/**
+      default-filters:
+        - StripPrefix=1 # 去掉请求路径的前缀 /api
+        - AddResponseHeader=X-Request-ABC, 123 # 添加响应头 X-Request-ABC=123

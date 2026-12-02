@@ -1,0 +1,54 @@
+spring:
+  cloud:
+    gateway:
+      routes:
+        # 1. 常规转发：服务端路径不带 /api，所以去掉两层前缀
+        #    请求示例：GET http://localhost:80/api/order/123
+        #    转发结果：GET http://service-order/123（StripPrefix=2 去掉了 /api/order）
+        - id: order-route                 # 路由ID：订单
+          uri: lb://service-order         # 走注册中心负载均衡到 service-order
+          predicates:
+            - Path=/api/order/**          # 命中 /api/order 下所有路径
+            - Method=GET,POST             # 只放行读与提交
+          filters:
+            - StripPrefix=2               # /api/order/x → /x
+
+        # 2. 带请求头校验的商品路由
+        #    请求示例：GET http://localhost:80/api/product/1
+        #             Header: X-Token: abc  （不带头返回 404）
+        #    转发结果：GET http://service-product/1
+        - id: product-route               # 路由ID：商品
+          uri: lb://service-product       # 目标服务
+          predicates:
+            - Path=/api/product/**        # 命中商品路径
+            - Header=X-Token, .+          # 必须带非空 X-Token
+          filters:
+            - StripPrefix=2               # 去掉 /api/product 两层
+
+        # 3. 熔断 + 降级的支付路由
+        #    请求示例：GET http://localhost:80/api/pay/123
+        #    转发结果：GET http://service-pay/api/pay/123（未配 StripPrefix，原路径拼接）
+        #    异常时：forward:/fallback 兜底
+        - id: pay-route                   # 路由ID：支付
+          uri: lb://service-pay           # 目标服务
+          predicates:
+            - Path=/api/pay/**            # 命中支付路径
+          filters:
+            - name: Retry                 # 失败重试
+              args:
+                retries: 2                # 最多重试 2 次
+                methods: GET              # 仅幂等请求重试
+            - name: CircuitBreaker        # 熔断降级
+              args:
+                name: payCB               # 熔断器名
+                fallbackUri: forward:/fallback  # 兜底接口
+
+        # 4. 直连外部地址，不走注册中心
+        #    请求示例：GET http://localhost:80/baidu/s?wd=test
+        #    转发结果：GET https://www.baidu.com/s?wd=test
+        - id: baidu-route                 # 路由ID：外部地址
+          uri: https://www.baidu.com      # 固定 URL 目标
+          predicates:
+            - Path=/baidu/**              # 命中 /baidu 前缀
+          filters:
+            - StripPrefix=1               # 去掉 /baidu 后再拼到目标域名
