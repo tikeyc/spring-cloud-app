@@ -1,0 +1,13 @@
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            logger-level: full
+            connect-timeout: 3000
+            read-timeout: 50000
+          service-product:
+            logger-level: full
+            connect-timeout: 3000
+            read-timeout: 5000

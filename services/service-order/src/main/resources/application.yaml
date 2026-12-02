@@ -5,6 +5,8 @@ spring:
     name: service-order
   profiles:
     active: dev
+    include:
+      - feign
   config:
     # optional: 配置中心不可用或配置不存在时不阻断启动（缺配置会由代码里的默认值兜底）
 #    import: optional:nacos:service-order.yaml
