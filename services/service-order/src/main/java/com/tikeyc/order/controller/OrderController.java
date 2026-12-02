@@ -29,4 +29,11 @@ public class OrderController {
     public OrderEntity createOrder(@RequestParam Long productId, @RequestParam Long userId) {
         return orderService.createOrder(productId, userId);
     }
+
+    @GetMapping("/createOrderKill")
+    public OrderEntity createOrderKill(@RequestParam Long productId, @RequestParam Long userId) {
+        OrderEntity orderEntity = orderService.createOrder(productId, userId);
+        orderEntity.setId(Long.MAX_VALUE);
+        return orderEntity;
+    }
 }
