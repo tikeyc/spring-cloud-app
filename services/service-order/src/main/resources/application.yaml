@@ -1,3 +1,5 @@
+server:
+  port: 8000 # 服务端口
 spring:
   application:
     name: service-order
@@ -21,8 +23,9 @@ spring:
         file-extension: yaml
         namespace: ${spring.profiles.active:dev} # :dev 如果spring.profiles.active没设置，默认使用dev
 #        namespace: dev # 配置中心命名空间, dev 开发环境, test 测试环境, pre 预发布环境, prod 生产环境
-server:
-  port: 8000 # 服务端口
+logging:
+  level:
+    com.tikeyc.order.feign: debug
 
 # 开发环境配置
 ---

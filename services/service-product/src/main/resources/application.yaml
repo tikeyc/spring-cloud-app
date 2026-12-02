@@ -1,3 +1,5 @@
+server:
+  port: 9000 # 服务端口
 spring:
   application:
     name: service-product
@@ -13,5 +15,6 @@ spring:
         server-addr: ${spring.cloud.nacos.server-addr}
         group: DEFAULT_GROUP # 与 Nacos 控制台里 Data ID 所属分组保持一致
         file-extension: yaml
-server:
-  port: 9000 # 服务端口
+logging:
+  level:
+    com.tikeyc.product.feign: debug
