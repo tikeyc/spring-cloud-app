@@ -1,8 +1,10 @@
 package com.tikeyc.order.controller;
 
 import com.tikeyc.order.bean.OrderEntity;
+import com.tikeyc.order.properties.OrderProperties;
 import com.tikeyc.order.service.OrderService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +16,14 @@ public class OrderController {
 
     @Autowired
     private OrderService orderService;
+
+    @Autowired
+    private OrderProperties orderProperties;
+
+    @GetMapping("/config")
+    public String getConfig() {
+        return "Order Time Out: " + orderProperties.getTimeout() + ", Order Auto Confirm: " + orderProperties.getAutoConfirm();
+    }
 
     @GetMapping("/createOrder")
     public OrderEntity createOrder(@RequestParam Long productId, @RequestParam Long userId) {
