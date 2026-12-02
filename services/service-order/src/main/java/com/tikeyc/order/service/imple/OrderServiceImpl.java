@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -23,6 +24,9 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     private RestTemplate restTemplate;
 
+    @Autowired
+    private LoadBalancerClient loadBalancerClient;
+
     @Override
     public OrderEntity getOrder() {
         return null;
@@ -30,7 +34,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderEntity createOrder(Long productId, Long userId) {
-        ProductEntity productEntity = getProductFromRemote(productId);
+        ProductEntity productEntity = getProductFromRemoteWithLoadBalancerAnnotation(productId);
 
         OrderEntity orderEntity = new OrderEntity();
         orderEntity.setId(1L);
@@ -45,7 +49,44 @@ public class OrderServiceImpl implements OrderService {
 
         return orderEntity;
     }
+    /**
+     * 使用负载均衡器获取远程服务(基于注解的负载均衡器给 restTemplate 添加@LoadBalanced)
+     * @param productId
+     * @return
+     */
+    private ProductEntity getProductFromRemoteWithLoadBalancerAnnotation(Long productId) {
+        // 调用远程服务
+        String url = "http://service-product/product/getProduct/" + productId;
+        log.info("url=" + url);
 
+        ProductEntity productEntity = restTemplate.getForObject(url, ProductEntity.class);
+        return productEntity;
+    }
+
+    /**
+     * 使用负载均衡器获取远程服务
+     * @param productId
+     * @return
+     */
+    private ProductEntity getProductFromRemoteWithLoadBalancer(Long productId) {
+        ServiceInstance instance = loadBalancerClient.choose("service-product");
+
+        if (instance != null) {
+            String url = "http://" + instance.getHost() + ":" + instance.getPort() + "/product/getProduct/" + productId;
+            // 调用远程服务
+            log.info("url=" + url);
+
+            ProductEntity productEntity = restTemplate.getForObject(url, ProductEntity.class);
+            return productEntity;
+        }
+        return null;
+    }
+
+    /**
+     * 获取远程服务，不使用负载均衡器
+     * @param productId
+     * @return
+     */
     private ProductEntity getProductFromRemote(Long productId) {
         List<ServiceInstance> instances = discoveryClient.getInstances("service-product");
 
