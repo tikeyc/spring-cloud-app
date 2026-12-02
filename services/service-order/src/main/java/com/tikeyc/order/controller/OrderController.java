@@ -32,9 +32,19 @@ public class OrderController {
     }
 
     @GetMapping("/createOrderKill")
+    @SentinelResource(value = "createOrderKill", fallback = "createOrderKillFallback")
     public OrderEntity createOrderKill(@RequestParam Long productId, @RequestParam Long userId) {
         OrderEntity orderEntity = orderService.createOrder(productId, userId);
         orderEntity.setId(Long.MAX_VALUE);
+        return orderEntity;
+    }
+
+    public OrderEntity createOrderKillFallback(@RequestParam Long productId, @RequestParam Long userId, Throwable throwable) {
+        System.out.println("createOrderKillFallback: " + throwable.getMessage());
+        OrderEntity orderEntity = new OrderEntity();
+        orderEntity.setId(productId);
+        orderEntity.setUserId(userId);
+        orderEntity.setAddress("兜底回调：" + throwable.getClass());
         return orderEntity;
     }
 }
