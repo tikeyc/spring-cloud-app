@@ -22,7 +22,8 @@ public class OrderController {
 
     @GetMapping("/config")
     public String getConfig() {
-        return "Order Time Out: " + orderProperties.getTimeout() + ", Order Auto Confirm: " + orderProperties.getAutoConfirm();
+        return  orderProperties.toString();
+//        return "Order Time Out: " + orderProperties.getTimeout() + ", Order Auto Confirm: " + orderProperties.getAutoConfirm() + ", Order Env: " + orderProperties.getEnv() + ", Order Database: " + orderProperties.getDatabase();
     }
 
     @GetMapping("/createOrder")

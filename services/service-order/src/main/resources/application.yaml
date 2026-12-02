@@ -1,17 +1,56 @@
 spring:
   application:
     name: service-order
+  profiles:
+    active: dev
   config:
     # optional: 配置中心不可用或配置不存在时不阻断启动（缺配置会由代码里的默认值兜底）
-    import: optional:nacos:service-order.yaml
+#    import: optional:nacos:service-order.yaml
+    import:
+      - optional:nacos:service-order.yaml?group=DEFAULT_GROUP
   cloud:
     nacos:
       server-addr: 192.168.43.240:8848 # Nacos 服务地址（服务发现与配置中心共用）
       discovery: # 服务发现配置
         server-addr: ${spring.cloud.nacos.server-addr}
       config: # 配置中心配置
+        import-check:
+          enabled: false
         server-addr: ${spring.cloud.nacos.server-addr}
-        group: DEFAULT_GROUP # 与 Nacos 控制台里 Data ID 所属分组保持一致
+#        group: DEFAULT_GROUP # 与 Nacos 控制台里 Data ID 所属分组保持一致
         file-extension: yaml
+        namespace: ${spring.profiles.active:dev} # :dev 如果spring.profiles.active没设置，默认使用dev
+#        namespace: dev # 配置中心命名空间, dev 开发环境, test 测试环境, pre 预发布环境, prod 生产环境
 server:
   port: 8000 # 服务端口
+
+# 开发环境配置
+---
+spring:
+  config:
+    activate:
+      on-profile:
+        - dev # 对应上面的 profiles: active: dev
+    import:
+      - optional:nacos:common.yaml?group=order
+      - optional:nacos:database.yaml?group=order
+# 测试环境配置
+---
+spring:
+  config:
+    activate:
+      on-profile:
+        - test
+    import:
+      - optional:nacos:common.yaml?group=order
+      - optional:nacos:database.yaml?group=order
+# 生产环境配置
+---
+spring:
+  config:
+    activate:
+      on-profile:
+        - prod
+    import:
+      - optional:nacos:common.yaml?group=order
+      - optional:nacos:database.yaml?group=order
