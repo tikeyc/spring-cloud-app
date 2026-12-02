@@ -14,6 +14,10 @@ spring:
             logger-level: full
             connect-timeout: 3000
             read-timeout: 5000
+    sentinel:
+      transport:
+        dashboard: http://192.168.43.240:8858
+      eager: true # 是否开启懒加载, 默认 false
 feign:
   sentinel:
     enabled: true

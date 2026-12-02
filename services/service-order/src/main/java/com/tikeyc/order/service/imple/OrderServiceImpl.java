@@ -1,5 +1,6 @@
 package com.tikeyc.order.service.imple;
 
+import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.tikeyc.order.bean.OrderEntity;
 import com.tikeyc.order.feign.ProductFeignClient;
 import com.tikeyc.order.service.OrderService;
@@ -36,6 +37,7 @@ public class OrderServiceImpl implements OrderService {
         return null;
     }
 
+    @SentinelResource(value = "createOrder") // 使用Sentinel进行限流等操作
     @Override
     public OrderEntity createOrder(Long productId, Long userId) {
 //        ProductEntity productEntity = getProductFromRemoteWithLoadBalancerAnnotation(productId);
