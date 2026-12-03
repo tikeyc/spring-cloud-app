@@ -7,6 +7,10 @@
     <modules>
         <module>service-product</module>
         <module>service-order</module>
+        <module>seata-account</module>
+        <module>seata-business</module>
+        <module>seata-order</module>
+        <module>seata-storage</module>
     </modules>
     <parent>
         <groupId>com.tikeyc</groupId>
@@ -21,6 +25,12 @@
             <groupId>com.tikeyc</groupId>
             <artifactId>model</artifactId>
             <version>0.0.1-SNAPSHOT</version>
+        </dependency>
+<!--        Seata 事务管理-->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-seata</artifactId>
+            <version>2023.0.3.2</version>
         </dependency>
 <!--        服务保护（限流、熔断降级）-->
         <dependency>
