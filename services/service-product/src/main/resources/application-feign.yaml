@@ -16,3 +16,6 @@ spring:
         dashboard: http://192.168.43.240:8858
       eager: true # 是否开启懒加载, 默认 false
       web-context-unify: false  # 是否开启Web上下文统一，默认 true, 分割链路（Sentinel系统中的簇点链路）
+feign:
+  sentinel:
+    enabled: true
