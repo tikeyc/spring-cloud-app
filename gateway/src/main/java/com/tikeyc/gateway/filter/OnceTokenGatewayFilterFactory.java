@@ -1,4 +1,4 @@
-package com.tikeyc.getway.filter;
+package com.tikeyc.gateway.filter;
 
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;

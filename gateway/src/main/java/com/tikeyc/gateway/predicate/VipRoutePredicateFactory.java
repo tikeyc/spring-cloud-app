@@ -1,4 +1,4 @@
-package com.tikeyc.getway.predicate;
+package com.tikeyc.gateway.predicate;
 
 import jakarta.validation.constraints.NotEmpty;
 import org.springframework.cloud.gateway.handler.predicate.AbstractRoutePredicateFactory;

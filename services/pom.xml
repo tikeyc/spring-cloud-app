@@ -26,12 +26,9 @@
             <artifactId>model</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
-<!--        Seata 事务管理-->
-        <dependency>
-            <groupId>com.alibaba.cloud</groupId>
-            <artifactId>spring-cloud-starter-alibaba-seata</artifactId>
-            <version>2023.0.3.2</version>
-        </dependency>
+<!--        Seata 事务管理依赖不再放在父模块：只有参与全局事务的模块（seata-*）才需要，
+            放在这里会让 service-order / service-product 也自动装配 GlobalTransactionScanner，
+            缺少 service.vgroupMapping 配置时启动直接报 Failed to get available servers-->
 <!--        服务保护（限流、熔断降级）-->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>

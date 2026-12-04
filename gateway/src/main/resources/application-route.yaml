@@ -2,11 +2,12 @@ spring:
   cloud:
     gateway:
       globalcors: # 全局 CORS 配置, 前端请求允许跨域
+        add-to-simple-url-handler-mapping: true # 让预检请求(OPTIONS)也走 CORS 处理
         cors-configurations:
-          '[/**]':
-          allowed-origin-patterns: '*' # 允许所有来源跨域
-          allowed-headers: '*' # 允许所有请求头
-          allowed-methods: '*' # 允许所有请求方法
+          '[/**]': # 匹配所有路径
+            allowed-origin-patterns: '*' # 允许所有来源跨域
+            allowed-headers: '*' # 允许所有请求头
+            allowed-methods: '*' # 允许所有请求方法
 
       routes: # 路由配置， 匹配规则从上到下
         - id: order-route # 路由ID

@@ -1,5 +1,15 @@
 # Spring Cloud Alibaba 工程开发总结
 
+## 图文资料快速跳转
+
+| 主题 | 说明 | 跳转 |
+| --- | --- | --- |
+| Gateway 网关 | 路由 / 过滤器配置与网关调用效果 | [readme/gateway](readme/gateway/README.md) |
+| Nacos | 注册中心与配置中心控制台截图 | [readme/nacos](readme/nacos/README.md) |
+| OpenFeign | 声明式调用示例截图 | [readme/OpenFeign](readme/OpenFeign/README.md) |
+| Seata | 二阶提交协议、TC 控制台与回滚效果 | [readme/seata](readme/seata/README.md) |
+| Sentinel | 流控、热点、熔断降级规则截图 | [readme/sentinel](readme/sentinel/README.md) |
+
 ---
 
 ## 0. 约定、版本与技术栈
@@ -49,7 +59,7 @@
 
 | 服务 | 端口 | 说明 |
 | --- | --- | --- |
-| gateway | 80 | 网关（仓库模块目录名拼写为 `geteway`） |
+| gateway | 80 | 网关 |
 | service-order | 8000 | 订单服务（Feign / Sentinel 演示） |
 | service-product | 9000 | 商品服务 |
 | seata-account | 11000 | 账户服务（RM） |
@@ -90,7 +100,7 @@ spring-cloud-app
 │   ├── seata-order         # 订单（13000）
 │   ├── seata-account       # 账户（11000）
 │   └── seata-storage       # 库存（14000）
-└── geteway                 # 网关（80，注意仓库目录拼写为 geteway）
+└── gateway                 # 网关（80）
 ```
 
 ---
@@ -464,7 +474,7 @@ nc -zv 192.168.43.240 7091
     <modules>
         <module>services</module>
         <module>model</module>
-        <module>geteway</module>
+        <module>gateway</module>
     </modules>
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tikeyc</groupId>
@@ -1329,7 +1339,7 @@ spring:
 
 对应提交 `18242ff gateway网关配置`。
 
-> 仓库模块目录名是 `geteway`（少一个 a），`artifactId` 也是 `geteway`。本教程沿用，避免与仓库不一致；如果要更名，记得同步根 `pom.xml` 的 `<module>` 和模块 `artifactId`。
+> 模块目录名、`artifactId`、Java 包名统一为 `gateway`（历史拼写 `geteway` / `com.tikeyc.getway` 已全部更正）。
 
 ### 7.1 依赖（注意 WebFlux 冲突）
 
@@ -1339,7 +1349,7 @@ spring:
     <artifactId>spring-cloud-app</artifactId>
     <version>0.0.1-SNAPSHOT</version>
 </parent>
-<artifactId>geteway</artifactId>
+<artifactId>gateway</artifactId>
 
 <dependencies>
     <dependency>
@@ -1656,7 +1666,7 @@ CREATE TABLE `undo_log` (
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
 ```
 
-> 仓库的 `readme/seate/database.sql` 已包含三库建表 + undo_log + 初始数据，可直接导入。
+> 仓库的 `readme/seata` 已包含三库建表 + undo_log + 初始数据，可直接导入。
 > **order_db / storage_db / account_db 三个库都必须有 `undo_log`**，缺一个就会在对应 RM 启动/参与事务时报 `undo_log table not exist`。
 
 ### 8.3 四个服务的依赖
@@ -1982,7 +1992,7 @@ services/seata-account/target/seata-account-0.0.1-SNAPSHOT.jar
 services/seata-order/target/seata-order-0.0.1-SNAPSHOT.jar
 services/seata-storage/target/seata-storage-0.0.1-SNAPSHOT.jar
 services/seata-business/target/seata-business-0.0.1-SNAPSHOT.jar
-geteway/target/geteway-0.0.1-SNAPSHOT.jar
+gateway/target/gateway-0.0.1-SNAPSHOT.jar
 ```
 
 ### 11.2 启动示例

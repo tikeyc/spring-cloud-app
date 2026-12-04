@@ -1,4 +1,4 @@
-package com.tikeyc.getway.filter;
+package com.tikeyc.gateway.filter;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
