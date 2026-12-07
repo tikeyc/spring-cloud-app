@@ -1,0 +1,94 @@
+name: middleware
+
+services:
+  mysql:
+    image: mysql:${MYSQL_VERSION:-8.0}
+    container_name: middleware-mysql
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-time-zone=+08:00
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    networks:
+      - middleware-net
+
+  nacos:
+    image: nacos/nacos-server:${NACOS_VERSION:-v2.4.3}
+    container_name: middleware-nacos
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MODE: standalone
+      TZ: Asia/Shanghai
+      SPRING_DATASOURCE_PLATFORM: mysql
+      MYSQL_SERVICE_HOST: mysql
+      MYSQL_SERVICE_PORT: 3306
+      MYSQL_SERVICE_DB_NAME: nacos_config
+      MYSQL_SERVICE_USER: nacos
+      MYSQL_SERVICE_PASSWORD: nacos
+      MYSQL_SERVICE_DB_PARAM: characterEncoding=utf8&connectTimeout=1000&socketTimeout=3000&autoReconnect=true&useUnicode=true&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 256m
+    ports:
+      - "${NACOS_PORT:-8848}:8848"
+      - "${NACOS_GRPC_PORT:-9848}:9848"
+    networks:
+      - middleware-net
+
+  sentinel:
+    image: bladex/sentinel-dashboard:${SENTINEL_VERSION:-1.8.8}
+    container_name: middleware-sentinel
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "${SENTINEL_PORT:-8858}:8858"
+    networks:
+      - middleware-net
+
+  seata:
+    image: apache/seata-server:${SEATA_VERSION:-2.3.0}
+    container_name: middleware-seata
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_started
+    environment:
+      TZ: Asia/Shanghai
+      JVM_XMS: 512m
+      JVM_XMX: 512m
+    ports:
+      - "${SEATA_PORT:-8091}:8091"
+      - "${SEATA_CONSOLE_PORT:-7091}:7091"
+    volumes:
+      - ./seata/application.yml:/seata-server/resources/application.yml:ro
+      - ./seata/mysql-connector-j-8.0.33.jar:/seata-server/libs/mysql-connector-j-8.0.33.jar:ro
+    entrypoint: ["/bin/bash", "-c", ". /seata-setup.sh; exec java $$JAVA_OPT -cp $$(cat /seata-server/jib-classpath-file):/seata-server/libs/mysql-connector-j-8.0.33.jar $$(cat /seata-server/jib-main-class-file)"]
+    networks:
+      - middleware-net
+
+volumes:
+  mysql-data:
+
+networks:
+  middleware-net:
+    driver: bridge

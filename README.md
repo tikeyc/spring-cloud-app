@@ -4,6 +4,7 @@
 
 | 主题 | 说明 | 跳转 |
 | --- | --- | --- |
+| Linux服务配置 | Docker启动必要服务 | [readme/linux-middleware-config](readme/linux-middleware-config/README.md) |
 | Gateway 网关 | 路由 / 过滤器配置与网关调用效果 | [readme/gateway](readme/gateway/README.md) |
 | Nacos | 注册中心与配置中心控制台截图 | [readme/nacos](readme/nacos/README.md) |
 | OpenFeign | 声明式调用示例截图 | [readme/OpenFeign](readme/OpenFeign/README.md) |
@@ -20,8 +21,8 @@
 
 | 占位符 | 含义 | 本文示例值 |
 | --- | --- | --- |
-| `SERVER_IP` | 远程 Linux 服务器公网/内网 IP | `192.168.43.240` |
-| `SERVER_IP` 或主机名 | 仓库中用 `tikeyc.local` 指代该服务器(为了直观，统一直接写 IP) | `192.168.43.240` |
+| `SERVER_IP` | 远程 Linux 服务器公网/内网 IP | `192.168.198.128` |
+| `SERVER_IP` 或主机名 | 仓库中用 `192.168.198.128` 指代该服务器(为了直观，统一直接写 IP) | `192.168.198.128` |
 
 
 ### 0.2 版本矩阵
@@ -181,7 +182,7 @@ FLUSH PRIVILEGES;
 本地验证远程连通（在开发机执行）：
 
 ```bash
-mysql -h 192.168.43.240 -P 3306 -u app -p
+mysql -h 192.168.198.128 -P 3306 -u app -p
 ```
 
 > MySQL 8 默认 `caching_sha2_password` 认证，JDBC URL 里加 `allowPublicKeyRetrieval=true&useSSL=false` 可避免 `Public Key Retrieval is not allowed`。
@@ -208,7 +209,7 @@ tail -f logs/start.out
 
 ```bash
 curl http://127.0.0.1:8848/nacos/v1/console/health/readiness
-# 浏览器打开 http://192.168.43.240:8848/nacos ，默认 nacos/nacos
+# 浏览器打开 http://192.168.198.128:8848/nacos ，默认 nacos/nacos
 ```
 
 4) 用 systemd 托管（可选）：
@@ -282,9 +283,9 @@ sudo nohup java \
   -jar sentinel-dashboard-1.8.8.jar > /opt/middleware/sentinel.log 2>&1 &
 ```
 
-- 控制台：`http://192.168.43.240:8858`，默认账号密码 `sentinel / sentinel`。
+- 控制台：`http://192.168.198.128:8858`，默认账号密码 `sentinel / sentinel`。
 - 启动后**不会立刻有应用**：要等业务服务启动并上报心跳后，在“机器列表”里出现。
-- 业务服务配置：`spring.cloud.sentinel.transport.dashboard: http://192.168.43.240:8858`，并建议 `eager: true`（启动即连接，不等第一次请求）。
+- 业务服务配置：`spring.cloud.sentinel.transport.dashboard: http://192.168.198.128:8858`，并建议 `eager: true`（启动即连接，不等第一次请求）。
 
 > 若控制台一直看不到服务：确认业务服务机器到 8858 通，且 dashboard 能反连 `业务服务IP:8719`（同局域网一般可达；跨 NAT/公网需做端口映射）。
 
@@ -333,8 +334,8 @@ cd /opt/middleware/seata
 sudo bash bin/seata-server.sh -p 8091 -m file
 ```
 
-- TC 控制台：`http://192.168.43.240:7091`（2.x 默认账号密码见官方文档，常见为 `seata/seata`）。
-- 业务连接地址填 `192.168.43.240:8091`。
+- TC 控制台：`http://192.168.198.128:7091`（2.x 默认账号密码见官方文档，常见为 `seata/seata`）。
+- 业务连接地址填 `192.168.198.128:8091`。
 - **别把 7091 填进客户端 `grouplist`**：7091 是控制台 HTTP 端口，TM/RM 连不上；RPC 只用 8091。
 
 4) 生产建议改成 db 存储（可选）。先在 MySQL 建 `seata` 库和表：
@@ -440,15 +441,15 @@ sudo bash bin/seata-server.sh -p 8091 -m db
 
 ```bash
 # MySQL
-nc -zv 192.168.43.240 3306
+nc -zv 192.168.198.128 3306
 # Nacos
-curl http://192.168.43.240:8848/nacos/v1/console/health/readiness
-nc -zv 192.168.43.240 9848
+curl http://192.168.198.128:8848/nacos/v1/console/health/readiness
+nc -zv 192.168.198.128 9848
 # Sentinel
-nc -zv 192.168.43.240 8858
+nc -zv 192.168.198.128 8858
 # Seata
-nc -zv 192.168.43.240 8091
-nc -zv 192.168.43.240 7091
+nc -zv 192.168.198.128 8091
+nc -zv 192.168.198.128 7091
 ```
 
 ---
@@ -737,7 +738,7 @@ spring:
     import: optional:nacos:service-product.yaml
   cloud:
     nacos:
-      server-addr: 192.168.43.240:8848
+      server-addr: 192.168.198.128:8848
       discovery:
         server-addr: ${spring.cloud.nacos.server-addr}
       config:
@@ -854,7 +855,7 @@ ProductEntity product = restTemplate.getForObject(url, ProductEntity.class);
 ### 3.4 验证
 
 1. 启动 `service-product` 与 `service-order`。
-2. 打开 `http://192.168.43.240:8848/nacos` → 服务管理 → 服务列表，应看到 `service-product`、`service-order`。
+2. 打开 `http://192.168.198.128:8848/nacos` → 服务管理 → 服务列表，应看到 `service-product`、`service-order`。
 3. 启动两个 `service-product`（`--server.port=9001`），多次请求可看到端口轮换，说明负载均衡生效。
 
 ---
@@ -885,7 +886,7 @@ spring:
       - optional:nacos:service-order.yaml?group=DEFAULT_GROUP
   cloud:
     nacos:
-      server-addr: 192.168.43.240:8848
+      server-addr: 192.168.198.128:8848
       discovery:
         server-addr: ${spring.cloud.nacos.server-addr}
       config:
@@ -1190,13 +1191,13 @@ spring:
   cloud:
     sentinel:
       transport:
-        dashboard: http://192.168.43.240:8858
+        dashboard: http://192.168.198.128:8858
         # port: 8719              # 客户端被 dashboard 反连的端口，默认 8719
       eager: true                 # 启动即连接 dashboard，不等第一次请求
       web-context-unify: false    # 关闭 Web 上下文统一，按 URL 拆分簇点链路
 ```
 
-启动服务后，在 `http://192.168.43.240:8858` 的“机器列表”应能看到本服务。
+启动服务后，在 `http://192.168.198.128:8858` 的“机器列表”应能看到本服务。
 
 ### 6.2 自定义限流响应（BlockExceptionHandler）
 
@@ -1325,7 +1326,7 @@ spring:
       datasource:
         flow:
           nacos:
-            server-addr: 192.168.43.240:8848
+            server-addr: 192.168.198.128:8848
             data-id: ${spring.application.name}-flow-rules
             group-id: SENTINEL_GROUP
             rule-type: flow
@@ -1391,7 +1392,7 @@ spring:
       - route
   cloud:
     nacos:
-      server-addr: 192.168.43.240:8848
+      server-addr: 192.168.198.128:8848
       discovery:
         server-addr: ${spring.cloud.nacos.server-addr}
 logging:
@@ -1726,13 +1727,13 @@ spring:
   application:
     name: seata-order
   datasource:
-    url: jdbc:mysql://192.168.43.240:3306/order_db?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://192.168.198.128:3306/order_db?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: app
     password: App@123456
     driver-class-name: com.mysql.cj.jdbc.Driver
   cloud:
     nacos:
-      server-addr: 192.168.43.240:8848
+      server-addr: 192.168.198.128:8848
       discovery:
         server-addr: ${spring.cloud.nacos.server-addr}
       config:
@@ -1752,7 +1753,7 @@ seata:
     vgroup-mapping:
       default_tx_group: default
     grouplist:
-      default: 192.168.43.240:8091   # 必须是 TC 的 RPC 端口 8091
+      default: 192.168.198.128:8091   # 必须是 TC 的 RPC 端口 8091
   registry:
     type: file
   config:
@@ -1970,7 +1971,7 @@ curl "http://localhost:12000/purchase?userId=1&commodityCode=P0001&count=5"
 | Seata 连不上 TC | grouplist 是否 8091；服务器 8091 是否放行；版本是否一致 |
 | Seata 报 undo_log 不存在 | 对应业务库是否建了 `undo_log` |
 | MySQL 8 连接报公钥错误 | JDBC URL 加 `allowPublicKeyRetrieval=true&useSSL=false` |
-| `tikeyc.local` 解析失败 | 配置 hosts，或直接把配置改成服务器 IP |
+| `192.168.198.128` 解析失败 | 配置 hosts，或直接把配置改成服务器 IP |
 
 ---
 
@@ -2004,7 +2005,7 @@ java -jar service-order-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
 若要在服务器上部署业务服务（而非本地），用环境变量覆盖地址更安全：
 
 ```bash
-export NACOS_ADDR=192.168.43.240:8848
+export NACOS_ADDR=192.168.198.128:8848
 java -jar service-order-0.0.1-SNAPSHOT.jar \
   --spring.cloud.nacos.server-addr=${NACOS_ADDR} \
   --spring.profiles.active=prod
@@ -2043,12 +2044,12 @@ java -jar service-order-0.0.1-SNAPSHOT.jar \
 
 ```text
 中间件（远程 Linux）
-  MySQL              192.168.43.240:3306
-  Nacos HTTP         192.168.43.240:8848
-  Nacos gRPC         192.168.43.240:9848 / 9849
-  Sentinel Dashboard 192.168.43.240:8858
-  Seata TC (RPC)     192.168.43.240:8091
-  Seata 控制台        192.168.43.240:7091
+  MySQL              192.168.198.128:3306
+  Nacos HTTP         192.168.198.128:8848
+  Nacos gRPC         192.168.198.128:9848 / 9849
+  Sentinel Dashboard 192.168.198.128:8858
+  Seata TC (RPC)     192.168.198.128:8091
+  Seata 控制台        192.168.198.128:7091
 
 业务服务（本地/服务器）
   gateway            80
@@ -2071,10 +2072,10 @@ mvn clean package -DskipTests
 mvn -pl services/service-order spring-boot:run
 
 # 端口连通性
-nc -zv 192.168.43.240 8848
+nc -zv 192.168.198.128 8848
 
 # Nacos 健康检查
-curl http://192.168.43.240:8848/nacos/v1/console/health/readiness
+curl http://192.168.198.128:8848/nacos/v1/console/health/readiness
 
 # Seata 日志
 tail -f /opt/middleware/seata/logs/start.out
