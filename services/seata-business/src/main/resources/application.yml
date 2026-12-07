@@ -9,6 +9,9 @@ spring:
       config:
         import-check:
           enabled: false
+    openfeign:
+      okhttp:
+        enabled: true # 使用okhttp代替HttpUrlConnection提高性能
 server:
   port: 12000
 
@@ -29,4 +32,3 @@ seata:
     type: file
   config:
     type: file
-

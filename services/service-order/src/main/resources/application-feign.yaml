@@ -1,6 +1,8 @@
 spring:
   cloud:
     openfeign:
+      okhttp:
+        enabled: true # 使用okhttp代替HttpUrlConnection提高性能
       client:
         config:
           default:

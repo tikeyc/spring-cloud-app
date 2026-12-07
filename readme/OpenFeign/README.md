@@ -5,3 +5,5 @@
 ## Feign 调用示例
 
 ![img](img.png)
+
+![img](img_1.png)
