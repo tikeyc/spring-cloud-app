@@ -26,6 +26,11 @@
             <artifactId>model</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>3.5.18</version>
+        </dependency>
 <!--        Seata 事务管理依赖不再放在父模块：只有参与全局事务的模块（seata-*）才需要，
             放在这里会让 service-order / service-product 也自动装配 GlobalTransactionScanner，
             缺少 service.vgroupMapping 配置时启动直接报 Failed to get available servers-->

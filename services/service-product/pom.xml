@@ -11,10 +11,27 @@
 
     <artifactId>service-product</artifactId>
 
+    <properties>
+        <!-- 与 ES 集群版本保持一致：Spring Boot 3.3.4 默认管理 8.13.4，这里覆盖为集群实际版本 -->
+        <elasticsearch-client.version>8.15.3</elasticsearch-client.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <!--        ES 8.x 官方 Java API Client（替代 7.x 的 elasticsearch-rest-high-level-client，
+            后者在 8.x 已不再发布，Spring Boot 不管理其版本，故不写 version 会导致 POM 校验失败）
+            版本由上面 elasticsearch-client.version 统一控制--> 
+        <dependency>
+            <groupId>co.elastic.clients</groupId>
+            <artifactId>elasticsearch-java</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
 </project>
