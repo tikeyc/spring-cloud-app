@@ -12,6 +12,13 @@
 
 Dashboard：`http://192.168.198.128:8080`
 
+## RocketMQ的底层实现原理
+
+RocketMQ由NameServer集群、Producer集群、Consumer集群、Broker集群组成，消息生产和消费的大致原理如下:
+- 1.Broker在启动的时候向所有的NameServer注册，并保持长连接，每30s发送一次心跳
+- 2.Producer在发送消息的时候从NameServer获取Broker服务器地址，根据负载均衡算法选择一台服务器来发送消息
+- 3.Conusmer消费消息的时候同样从NameServer获取Broker地址，然后主动拉取消息来消费
+
 ![img](img.png)
 
 ![img](img_1.png)
