@@ -1,6 +1,6 @@
 # 中间件部署说明（Docker Compose）
 
-> MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana 一体化本地开发环境
+> MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana / RocketMQ 一体化本地开发环境
 > 宿主机 IP：`192.168.198.128`（如本机 IP 变化，请全局替换该地址）
 
 ---
@@ -15,9 +15,13 @@
 | Seata | `apache/seata-server:2.3.0` | 2.3.0 | 8091 / 7091 | 分布式事务 TC 服务，MySQL 存储，注册到 Nacos |
 | Elasticsearch | `middleware-elasticsearch:8.15.3`（基于 `elasticsearch:8.15.3` 构建） | 8.15.3 | 9200 | 搜索引擎，单节点模式，关闭 xpack 安全，堆内存 1g，内置 analysis-ik 中文分词插件 |
 | Kibana | `kibana:8.15.3` | 8.15.3 | 5601 | ES 可视化控制台，中文界面，连接 `elasticsearch:9200` |
+| RocketMQ NameServer | `apache/rocketmq:5.3.2` | 5.3.2 | 9876 | 路由注册中心，堆内存 256m |
+| RocketMQ Broker | `apache/rocketmq:5.3.2` | 5.3.2 | 10911 / 10909 / 10912 | 单机 ASYNC_MASTER，堆内存 512m，开启自动建 Topic |
+| RocketMQ Dashboard | `apacherocketmq/rocketmq-dashboard:1.0.0` | 1.0.0 | 8080 | 控制台（主题/消费者/消息查询），堆内存 256m |
 
 > 注意：Seata 官方镜像已从 `seataio/seata-server` 迁移为 `apache/seata-server`。
 > Nacos 2.x 客户端除 8848 外还必须连通 9848（gRPC）端口。
+> RocketMQ 客户端只连 NameServer（9876），Broker 端口 10911 由客户端从 NameServer 获取后直连。
 
 ---
 
@@ -32,6 +36,8 @@
 | MySQL | `192.168.198.128:3306` | `root / root` |
 | Elasticsearch | http://192.168.198.128:9200 | 无鉴权（xpack.security 已关闭） |
 | Kibana | http://192.168.198.128:5601 | 无登录页（随 ES 关闭 xpack 安全） |
+| RocketMQ Dashboard | http://192.168.198.128:8080 | 无登录 |
+| RocketMQ 客户端接入 | `192.168.198.128:9876`（NameServer） | - |
 
 ### 数据库与业务账号
 
@@ -49,13 +55,15 @@
 
 ```
 middleware/
-├── docker-compose.yml                    # 编排文件（6 个服务）
-├── .env                                  # 版本 / 端口 / root 密码 / ES 堆大小
+├── docker-compose.yml                    # 编排文件（10 个服务，含一次性卷初始化）
+├── .env                                  # 版本 / 端口 / root 密码 / 各服务堆大小
 ├── elasticsearch/
 │   └── Dockerfile                        # 官方 ES 镜像 + analysis-ik 中文分词插件
 ├── mysql/init/
 │   ├── 01-nacos-schema.sql               # Nacos 建表 + nacos 账号
 │   └── 02-seata-schema.sql               # Seata 建表 + seata 账号
+├── rocketmq/
+│   └── broker.conf                       # Broker 配置（brokerIP1 / 自动建 Topic）
 └── seata/
     ├── application.yml                   # Seata 服务端配置（DB 存储 + Nacos 注册）
     └── mysql-connector-j-8.0.33.jar      # Seata 镜像未内置，启动时注入 classpath
@@ -69,6 +77,9 @@ middleware/
 - **Elasticsearch**：`discovery.type=single-node`，数据卷 `es-data`，端口仅暴露 9200（REST）；`ES_HEAP` 控制堆内存（默认 1g）；`bootstrap.memory_lock=true` 需要 `vm.max_map_count >= 262144`（本机已是 1048576）
 - **ES 中文分词**：使用 `elasticsearch/Dockerfile` 基于官方镜像安装 [analysis-ik](https://github.com/infinilabs/analysis-ik)（安装包来自 `get.infini.cloud`，版本号取 `ES_VERSION`，需与 ES 版本一致）；compose 中 `elasticsearch` 服务改为 `build`。提供 `ik_smart` / `ik_max_word` 两种分词器
 - **Kibana**：`ELASTICSEARCH_HOSTS=http://elasticsearch:9200`（走容器内网），`XPACK_SECURITY_ENABLED=false` 与 ES 关闭安全保持一致，避免登录页；`I18N_LOCALE=zh-CN` 中文界面
+- **RocketMQ**：NameServer standalone；Broker 单机 `ASYNC_MASTER + ASYNC_FLUSH`，`brokerIP1=192.168.198.128`（**宿主机 IP 变化时需同步修改 `rocketmq/broker.conf`**，否则客户端拿到容器内网 IP 无法连接）；`autoCreateTopicEnable=true` 方便本地开发自动建 Topic；NameServer/Broker 通过 `JAVA_OPT_EXT`、Dashboard 通过 `JAVA_OPTS` 控制堆内存，默认 256m/512m/256m（**必须同时覆盖 `-Xmn`**，镜像默认 `-Xmn512M/1g` 大于覆盖后的堆会启动失败）；消息数据存于 `rocketmq-store` 卷，保留 48 小时
+- **RocketMQ 卷初始化**：`rocketmq-volume-init` 是一次性服务（`user: root`），将 `rocketmq-store` / 两个日志卷 `chown` 给 uid 3000（镜像以 `rocketmq` 用户运行，空命名卷默认 root 属主会导致 Broker 启动即崩溃），NameServer/Broker 通过 `depends_on: service_completed_successfully` 等它完成后再启动
+- **RocketMQ Dashboard**：环境变量注入 `-Drocketmq.namesrv.addr=rocketmq-namesrv:9876`，并关闭 VIP Channel（`sendMessageWithVIPChannel=false`），客户端统一走 10911
 - **Docker 镜像加速**：已配置 `/etc/docker/daemon.json`，镜像源为 daocloud / 1ms.run / 轩辕 / 1panel / dockerproxy
 
 ---
@@ -84,6 +95,9 @@ docker compose logs -f nacos
 docker compose logs -f seata
 docker compose logs -f elasticsearch
 docker compose logs -f kibana
+docker compose logs -f rocketmq-namesrv
+docker compose logs -f rocketmq-broker
+docker compose logs -f rocketmq-dashboard
 
 # 启动 / 停止 / 重启
 docker compose up -d                     # 全部启动
@@ -93,6 +107,13 @@ docker compose down -v                   # 停止并删除数据卷（会清空 
 
 # 进入 MySQL
 docker exec -it middleware-mysql mysql -uroot -proot
+
+# RocketMQ 管理命令（mqadmin）
+docker exec middleware-rocketmq-broker sh mqadmin clusterList -n rocketmq-namesrv:9876
+docker exec middleware-rocketmq-broker sh mqadmin topicList -n rocketmq-namesrv:9876
+docker exec middleware-rocketmq-broker sh mqadmin sendMessage -n rocketmq-namesrv:9876 -t TestTopic -p "hello rocketmq"
+# 消费消息验证收发链路（-c 为队列数，单机 8 队列）
+docker exec middleware-rocketmq-broker sh mqadmin consumeMessage -n rocketmq-namesrv:9876 -t TestTopic -c 8
 
 # 验证 Nacos 中 Seata 注册情况
 curl "http://127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=seata-server&groupName=SEATA_GROUP"
@@ -165,6 +186,19 @@ spring:
 > 依赖：`spring-boot-starter-data-elasticsearch`（Spring Boot 3.x 对应客户端 8.x，与本环境 8.15.3 兼容）
 > 当前关闭了安全认证，无需配置 username/password；若后续开启 xpack 安全，需改用 https 并配置证书校验
 
+### RocketMQ
+
+```yaml
+rocketmq:
+  name-server: 192.168.198.128:9876
+  producer:
+    group: my-producer-group
+```
+
+> 依赖：`org.apache.rocketmq:rocketmq-spring-boot-starter:2.3.3`（与 5.3.2 服务端协议兼容；也可用 5.x 原生客户端 `rocketmq-client-java`）
+> 消费端需自行实现 `RocketMQListener` 并标注 `@RocketMQMessageListener(topic = "...", consumerGroup = "...")`
+> Broker 已开启自动建 Topic，发送时指定新 Topic 即可；生产环境建议在控制台或 `mqadmin updateTopic` 预建并配置队列数
+
 ---
 
 ## 6. 注意事项
@@ -173,7 +207,7 @@ spring:
 2. **跨机器访问**：Seata 向 Nacos 注册的是容器内网 IP（如 `172.18.0.x:8091`），宿主机上的应用可直接访问；**局域网其他机器**的应用无法直接连通该 IP，需将相关应用放入同一 docker 网络，或改用 host 网络 / 注册宿主机 IP。
 3. **安全提醒**：当前 MySQL root、Sentinel、Seata 控制台均为默认弱口令，Nacos 未开启鉴权，Elasticsearch/Kibana 关闭了 xpack 安全，仅适合本地开发；对公网开放前请修改密码、开启 Nacos 鉴权和 ES/Kibana 安全认证。
 4. **网络环境**：本机外网带宽受限（单连接约 60–90 KB/s），拉取大镜像较慢，已配置多镜像加速源并建议多镜像并行拉取。
-5. **升级版本**：改 `.env` 中版本号后执行 `docker compose pull && docker compose up -d`；**升级 Elasticsearch 时需执行 `docker compose build elasticsearch`**（自定义镜像内含 IK 插件，插件版本随 `ES_VERSION` 自动匹配），再 `docker compose up -d elasticsearch`；升级 Seata 时需确认镜像内 classpath 与配置项（本项目已适配 `apache/seata-server` 与 `vgroup-table` 配置项）。
+5. **升级版本**：改 `.env` 中版本号后执行 `docker compose pull && docker compose up -d`（RocketMQ 升级时注意确认新版镜像脚本仍支持 `JAVA_OPT_EXT` 覆盖堆参数，默认堆为 8g，内存不足会启动失败）；**升级 Elasticsearch 时需执行 `docker compose build elasticsearch`**（自定义镜像内含 IK 插件，插件版本随 `ES_VERSION` 自动匹配），再 `docker compose up -d elasticsearch`；升级 Seata 时需确认镜像内 classpath 与配置项（本项目已适配 `apache/seata-server` 与 `vgroup-table` 配置项）。
 
 ---
 
@@ -209,4 +243,14 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5601/api/status
 # 10. IK 分词器可用（使用 ik_smart 分析，期望返回「中华人民共和国 / 国歌」）
 curl -s -X POST "http://127.0.0.1:9200/_analyze" -H "Content-Type: application/json" \
   -d '{"analyzer":"ik_smart","text":"中华人民共和国国歌"}'
+
+# 11. RocketMQ 集群正常（期望出现 broker-a / DefaultCluster，且 broker 地址为 192.168.198.128:10911）
+docker exec middleware-rocketmq-broker sh mqadmin clusterList -n rocketmq-namesrv:9876
+
+# 12. RocketMQ 收发链路验证（发送并消费一条消息，期望输出 BODY: hello rocketmq）
+docker exec middleware-rocketmq-broker sh mqadmin sendMessage -n rocketmq-namesrv:9876 -t TestTopic -p "hello rocketmq"
+docker exec middleware-rocketmq-broker sh mqadmin consumeMessage -n rocketmq-namesrv:9876 -t TestTopic -c 8
+
+# 13. RocketMQ Dashboard 可访问（期望 200）
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
 ```

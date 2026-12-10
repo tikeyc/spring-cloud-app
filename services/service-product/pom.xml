@@ -14,6 +14,8 @@
     <properties>
         <!-- 与 ES 集群版本保持一致：Spring Boot 3.3.4 默认管理 8.13.4，这里覆盖为集群实际版本 -->
         <elasticsearch-client.version>8.15.3</elasticsearch-client.version>
+        <!-- 2.3.x 起才提供 META-INF/spring/...AutoConfiguration.imports，Spring Boot 3 只认这种注册方式 -->
+        <rocketmq-spring-boot.version>2.3.1</rocketmq-spring-boot.version>
     </properties>
 
     <dependencies>
@@ -32,6 +34,13 @@
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <!--        RocketMQ 与 Spring 集成：RocketMQTemplate 发送，@RocketMQMessageListener 消费
+            自带 rocketmq-client 5.x（remoting 协议向下兼容 4.x Broker）--> 
+        <dependency>
+            <groupId>org.apache.rocketmq</groupId>
+            <artifactId>rocketmq-spring-boot-starter</artifactId>
+            <version>${rocketmq-spring-boot.version}</version>
         </dependency>
     </dependencies>
 </project>

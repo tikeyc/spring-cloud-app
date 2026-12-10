@@ -10,6 +10,7 @@
 | OpenFeign | 声明式调用示例截图 | [readme/OpenFeign](readme/OpenFeign/README.md) |
 | Seata | 二阶提交协议、TC 控制台与回滚效果 | [readme/seata](readme/seata/README.md) |
 | Sentinel | 流控、热点、熔断降级规则截图 | [readme/sentinel](readme/sentinel/README.md) |
+| RocketMQ | 消息发送/消费常用示例与端口说明 | [readme/RocketMQ](readme/RocketMQ/README.md) |
 
 ---
 
@@ -2014,31 +2015,6 @@ java -jar service-order-0.0.1-SNAPSHOT.jar \
 > 生产环境把 `seata.grouplist`、`sentinel.transport.dashboard`、JDBC 地址也改为环境变量/配置中心托管，避免硬编码 IP。
 
 ---
-
-## 附录 A：git 提交与章节对照
-
-| 提交 | 说明 | 对应章节 |
-| --- | --- | --- |
-| `1b92120` | SpringCloud 架构 init | 第 2 章 |
-| `45bd2ef` | add data（实体补字段） | 第 2 章 |
-| `3f93b2e` | @LoadBalanced 负载均衡 | 第 3 章 |
-| `4b83ae7` | nacos-config 配置中心 | 第 4 章 |
-| `02b802c` | 配置中心 namespace / 环境变量 | 4.2、4.4 |
-| `106adad` | openfeign 客户端 | 5.1 |
-| `39dadce` | openfeign 日志 | 5.2 |
-| `3d63b7b` | openfeign 超时 | 5.3 |
-| `8905e3a` | openfeign 重试 | 5.4 |
-| `3afc2b9` | openfeign 请求拦截器 | 5.5 |
-| `c6d07fc` | openfeign 兜底（Sentinel） | 5.6 |
-| `02f8b2e` | Sentinel 配置 + BlockExceptionHandler | 6.1、6.2 |
-| `4e14cfd` | @SentinelResource 异常处理 | 6.3 |
-| `9d5148c` | 限流异常处理 / web-context-unify | 6.7 |
-| `bba36c2` | 熔断降级 | 6.6 |
-| `5c10198` | 热点参数限流 | 6.5 |
-| `18242ff` | gateway 网关配置 | 第 7 章 |
-| `68b1a41` | seata 分布式事务 | 第 8 章 |
-| `f4d0f21` | seata 二阶段提交说明 | 8.1 |
-| `8c59cfd` | 调整虚拟机访问地址 | 0.1、第 8 章 |
 
 ## 附录 B：端口与地址速查
 

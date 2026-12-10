@@ -29,6 +29,14 @@ spring:
   # 配置此项后 Spring Boot 自动配置 RestClient 与 ElasticsearchClient，可直接注入使用
   elasticsearch:
     uris: http://192.168.198.128:9200
+# RocketMQ 端口分工：9876 = NameServer（路由注册与发现），10911 = Broker 主端口（收发消息），
+# 10909 = Broker VIP 通道（= 10911 - 2，4.x 客户端默认走这里），10912 = Broker 主从同步，
+# 8080 = Dashboard 控制台（只在浏览器看监控，客户端不要连）
+rocketmq:
+  name-server: 192.168.198.128:9876 # 生产者/消费者都先连 NameServer 拿 Broker 地址，可写多个用分号隔开
+  producer:
+    group: service-product-producer # 生产者组：同步消息重试、事务消息回查都以组为单位
+    send-message-timeout: 3000 # 同步发送超时（ms），超时抛 MessagingException，需自行重试/补偿
 logging:
   level:
     com.tikeyc.product.feign: debug

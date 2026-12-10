@@ -86,8 +86,140 @@ services:
     networks:
       - middleware-net
 
+  elasticsearch:
+    build:
+      context: ./elasticsearch
+      args:
+        ES_VERSION: ${ES_VERSION:-8.15.3}
+    image: middleware-elasticsearch:${ES_VERSION:-8.15.3}
+    container_name: middleware-elasticsearch
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      bootstrap.memory_lock: "true"
+      ES_JAVA_OPTS: "-Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "${ES_HTTP_PORT:-9200}:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+    networks:
+      - middleware-net
+
+  kibana:
+    image: kibana:${KIBANA_VERSION:-8.15.3}
+    container_name: middleware-kibana
+    restart: always
+    depends_on:
+      elasticsearch:
+        condition: service_started
+    environment:
+      TZ: Asia/Shanghai
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      XPACK_SECURITY_ENABLED: "false"
+      I18N_LOCALE: zh-CN
+    ports:
+      - "${KIBANA_PORT:-5601}:5601"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5601/api/status >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+    networks:
+      - middleware-net
+
+  # 镜像以 rocketmq(uid 3000) 运行，空命名卷默认为 root 属主，需一次性修正
+  rocketmq-volume-init:
+    image: apache/rocketmq:${ROCKETMQ_VERSION:-5.3.2}
+    container_name: middleware-rocketmq-volume-init
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["sh", "-c"]
+    command: ["chown -R 3000:3000 /mnt/store /mnt/namesrv-logs /mnt/broker-logs"]
+    volumes:
+      - rocketmq-store:/mnt/store
+      - rocketmq-namesrv-logs:/mnt/namesrv-logs
+      - rocketmq-broker-logs:/mnt/broker-logs
+
+  rocketmq-namesrv:
+    image: apache/rocketmq:${ROCKETMQ_VERSION:-5.3.2}
+    container_name: middleware-rocketmq-namesrv
+    restart: always
+    depends_on:
+      rocketmq-volume-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPT_EXT: "-Xms${ROCKETMQ_NAMESRV_HEAP:-256m} -Xmx${ROCKETMQ_NAMESRV_HEAP:-256m} -Xmn128m"
+    command: sh mqnamesrv
+    ports:
+      - "${ROCKETMQ_NAMESRV_PORT:-9876}:9876"
+    volumes:
+      - rocketmq-namesrv-logs:/home/rocketmq/logs
+    networks:
+      - middleware-net
+
+  rocketmq-broker:
+    image: apache/rocketmq:${ROCKETMQ_VERSION:-5.3.2}
+    container_name: middleware-rocketmq-broker
+    restart: always
+    depends_on:
+      rocketmq-volume-init:
+        condition: service_completed_successfully
+      rocketmq-namesrv:
+        condition: service_started
+    environment:
+      TZ: Asia/Shanghai
+      NAMESRV_ADDR: rocketmq-namesrv:9876
+      JAVA_OPT_EXT: "-Xms${ROCKETMQ_BROKER_HEAP:-512m} -Xmx${ROCKETMQ_BROKER_HEAP:-512m} -Xmn256m"
+    command: sh mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/conf/broker.conf
+    ports:
+      - "${ROCKETMQ_BROKER_PORT:-10911}:10911"
+      - "${ROCKETMQ_BROKER_VIP_PORT:-10909}:10909"
+      - "${ROCKETMQ_BROKER_HA_PORT:-10912}:10912"
+    volumes:
+      - ./rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
+      - rocketmq-store:/home/rocketmq/store
+      - rocketmq-broker-logs:/home/rocketmq/logs
+    networks:
+      - middleware-net
+
+  rocketmq-dashboard:
+    image: apacherocketmq/rocketmq-dashboard:${ROCKETMQ_DASHBOARD_VERSION:-1.0.0}
+    container_name: middleware-rocketmq-dashboard
+    restart: always
+    depends_on:
+      - rocketmq-namesrv
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms${ROCKETMQ_DASHBOARD_HEAP:-256m} -Xmx${ROCKETMQ_DASHBOARD_HEAP:-256m} -Drocketmq.namesrv.addr=rocketmq-namesrv:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false"
+    ports:
+      - "${ROCKETMQ_DASHBOARD_PORT:-8080}:8080"
+    networks:
+      - middleware-net
+
 volumes:
   mysql-data:
+  es-data:
+  rocketmq-store:
+  rocketmq-namesrv-logs:
+  rocketmq-broker-logs:
 
 networks:
   middleware-net:
