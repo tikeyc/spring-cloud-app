@@ -23,6 +23,14 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+        </dependency>
         <!--        ES 8.x 官方 Java API Client（替代 7.x 的 elasticsearch-rest-high-level-client，
             后者在 8.x 已不再发布，Spring Boot 不管理其版本，故不写 version 会导致 POM 校验失败）
             版本由上面 elasticsearch-client.version 统一控制--> 

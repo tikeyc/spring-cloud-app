@@ -12,6 +12,7 @@ import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import co.elastic.clients.json.JsonData;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tikeyc.common.utils.CacheClient;
 import com.tikeyc.product.domain.dto.BrandPriceStatsBucket;
 import com.tikeyc.product.domain.dto.CategoryBucket;
 import com.tikeyc.product.domain.dto.ItemSearchResult;
@@ -20,10 +21,13 @@ import com.tikeyc.product.exception.CustomException;
 import com.tikeyc.product.mapper.ItemMapper;
 import com.tikeyc.product.service.ItemService;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -31,6 +35,7 @@ import java.util.function.Consumer;
 * @description 针对表【item(商品表)】的数据库操作Service实现
 * @createDate 2026-12-08 20:51:47
 */
+@Slf4j
 @Service
 public class ItemServiceImpl extends ServiceImpl<ItemMapper, ItemEntity>
     implements ItemService{
@@ -56,8 +61,16 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, ItemEntity>
     /** 单次 terms 聚合最多返回的桶数，避免一次拉取过多分组 */
     private static final int MAX_AGG_SIZE = 1000;
 
+    /** 商品缓存 key 前缀，完整 key 为 cache:item:{id} */
+    private static final String ITEM_CACHE_KEY_PREFIX = "cache:item:";
+
+    /** 商品缓存物理过期时间（分钟） */
+    private static final long ITEM_CACHE_TTL_MINUTES = 30L;
+
     @Resource
     private ElasticsearchClient elasticsearchClient;
+    @Resource
+    private CacheClient cacheClient;
     @Override
     public String esVersion() throws IOException {
         return elasticsearchClient.info().version().number();
@@ -164,6 +177,43 @@ public class ItemServiceImpl extends ServiceImpl<ItemMapper, ItemEntity>
                     .findFirst()
                     .orElse("未知错误");
             throw new CustomException("ES 批量写入失败: " + reason);
+        }
+    }
+
+    @Override
+    public ItemEntity getItemById(Long itemId) {
+        return cacheClient.queryWithMutex(
+                ITEM_CACHE_KEY_PREFIX, itemId, ItemEntity.class,
+                super::getById, ITEM_CACHE_TTL_MINUTES, TimeUnit.MINUTES);
+    }
+
+    @Override
+    public boolean updateById(ItemEntity entity) {
+        boolean updated = super.updateById(entity);
+        if (updated) {
+            evictItemCache(entity.getId());
+        }
+        return updated;
+    }
+
+    @Override
+    public boolean removeById(Serializable id) {
+        boolean removed = super.removeById(id);
+        if (removed) {
+            evictItemCache(id);
+        }
+        return removed;
+    }
+
+    private void evictItemCache(Object id) {
+        if (id == null) {
+            return;
+        }
+        try {
+            cacheClient.delete(ITEM_CACHE_KEY_PREFIX + id);
+        } catch (Exception e) {
+            // 缓存删除失败不影响已经提交的数据库操作，留有 TTL 兜底
+            log.warn("删除商品缓存失败: id={}", id, e);
         }
     }
 

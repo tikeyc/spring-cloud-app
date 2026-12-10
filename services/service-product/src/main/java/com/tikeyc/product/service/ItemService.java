@@ -18,6 +18,14 @@ public interface ItemService extends IService<ItemEntity> {
     String esVersion() throws IOException;
 
     /**
+     * 按 id 查询商品：先查 Redis 缓存，未命中时用互斥锁重建，同时兼容空值缓存防穿透
+     *
+     * @param itemId 商品 id
+     * @return 商品实体，不存在时返回 null
+     */
+    ItemEntity getItemById(Long itemId);
+
+    /**
      * 根据 item 表结构创建 ES 索引库（含 mapping），索引已存在时不重复创建
      *
      * @return true-本次新建，false-索引已存在

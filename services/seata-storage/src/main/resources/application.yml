@@ -18,6 +18,11 @@ spring:
 server:
   port: 14000
 
+# Mapper 接口包设为 debug 后，MyBatis 会把每条 SQL 以 Preparing / Parameters / Total 形式打到控制台；
+# 若还想把查询结果集也一起输出，可在 mybatis 下加 configuration.log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+logging:
+  level:
+    com.tikeyc.storage.mapper: debug
 mybatis:
   mapper-locations: classpath:mapper/*.xml
 

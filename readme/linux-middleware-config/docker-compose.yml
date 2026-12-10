@@ -1,6 +1,48 @@
+# =============================================================================
+# 中间件编排：Redis / MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana / RocketMQ
+#
+# 使用方式：
+#   docker compose up -d            启动全部服务
+#   docker compose up -d mysql      只启动某个服务及其依赖
+#   docker compose down             停止并删除容器（保留数据卷）
+#   docker compose down -v          同时删除数据卷（会清空所有数据，慎用）
+#
+# 所有 ${VAR:-默认值} 形式的变量都可在同目录 .env 文件中覆盖，默认值仅作兜底。
+# =============================================================================
+
+# Compose 项目名：容器、网络、数据卷名称会自动带上此前缀
 name: middleware
 
 services:
+  # ---------------------------------------------------------------------------
+  # Redis：缓存 / 分布式锁 / 轻量消息队列（AOF 持久化，本地开发无密码）
+  # 配置来自挂载的 redis/redis.conf
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:${REDIS_VERSION:-7.2}-alpine
+    container_name: middleware-redis
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro   # 自定义配置
+      - redis-data:/data                                         # AOF/RDB 数据持久化
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a 123456 --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - middleware-net
+
+  # ---------------------------------------------------------------------------
+  # MySQL：Nacos 与 Seata 共用的元数据库
+  # 首次启动时会执行 mysql/init/ 下的 SQL 初始化 Nacos、Seata 的库表
+  # ---------------------------------------------------------------------------
   mysql:
     image: mysql:${MYSQL_VERSION:-8.0}
     container_name: middleware-mysql
@@ -8,15 +50,17 @@ services:
     environment:
       TZ: Asia/Shanghai
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    # 服务端字符集与时区，避免中文乱码和时间偏差
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_general_ci
       - --default-time-zone=+08:00
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "${MYSQL_PORT:-3306}:3306"   # 宿主机端口:容器端口
     volumes:
-      - mysql-data:/var/lib/mysql
-      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+      - mysql-data:/var/lib/mysql    # 数据持久化，容器重建不丢数据
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro   # 初始化 SQL 目录，仅在数据卷为空时执行
+    # 健康检查：依赖方通过 condition: service_healthy 等待 MySQL 真正可用
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
@@ -26,32 +70,38 @@ services:
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # Nacos：注册中心 + 配置中心（standalone 单机模式，数据落 MySQL）
+  # ---------------------------------------------------------------------------
   nacos:
     image: nacos/nacos-server:${NACOS_VERSION:-v2.4.3}
     container_name: middleware-nacos
     restart: always
     depends_on:
       mysql:
-        condition: service_healthy
+        condition: service_healthy   # 等 MySQL 就绪后再启动
     environment:
-      MODE: standalone
+      MODE: standalone               # 单机模式，集群模式需额外配置
       TZ: Asia/Shanghai
       SPRING_DATASOURCE_PLATFORM: mysql
-      MYSQL_SERVICE_HOST: mysql
+      MYSQL_SERVICE_HOST: mysql      # 使用 Compose 服务名作为主机名
       MYSQL_SERVICE_PORT: 3306
       MYSQL_SERVICE_DB_NAME: nacos_config
       MYSQL_SERVICE_USER: nacos
       MYSQL_SERVICE_PASSWORD: nacos
       MYSQL_SERVICE_DB_PARAM: characterEncoding=utf8&connectTimeout=1000&socketTimeout=3000&autoReconnect=true&useUnicode=true&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
-      JVM_XMS: 256m
-      JVM_XMX: 512m
-      JVM_XMN: 256m
+      JVM_XMS: 256m                  # 堆内存下限
+      JVM_XMX: 512m                  # 堆内存上限
+      JVM_XMN: 256m                  # 新生代大小
     ports:
-      - "${NACOS_PORT:-8848}:8848"
-      - "${NACOS_GRPC_PORT:-9848}:9848"
+      - "${NACOS_PORT:-8848}:8848"                 # HTTP 控制台与 OpenAPI
+      - "${NACOS_GRPC_PORT:-9848}:9848"            # 2.x 客户端 gRPC 端口（固定为 8848 + 1000）
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # Sentinel：流量控制/熔断降级控制台
+  # ---------------------------------------------------------------------------
   sentinel:
     image: bladex/sentinel-dashboard:${SENTINEL_VERSION:-1.8.8}
     container_name: middleware-sentinel
@@ -59,10 +109,14 @@ services:
     environment:
       TZ: Asia/Shanghai
     ports:
-      - "${SENTINEL_PORT:-8858}:8858"
+      - "${SENTINEL_PORT:-8858}:8858"   # Web 控制台端口
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # Seata：分布式事务 TC 服务端
+  # 配置来自挂载的 seata/application.yml，事务数据存 MySQL（store.mode=db）
+  # ---------------------------------------------------------------------------
   seata:
     image: apache/seata-server:${SEATA_VERSION:-2.3.0}
     container_name: middleware-seata
@@ -77,15 +131,20 @@ services:
       JVM_XMS: 512m
       JVM_XMX: 512m
     ports:
-      - "${SEATA_PORT:-8091}:8091"
-      - "${SEATA_CONSOLE_PORT:-7091}:7091"
+      - "${SEATA_PORT:-8091}:8091"            # 事务协调服务端口（客户端连接）
+      - "${SEATA_CONSOLE_PORT:-7091}:7091"    # 控制台端口
     volumes:
-      - ./seata/application.yml:/seata-server/resources/application.yml:ro
-      - ./seata/mysql-connector-j-8.0.33.jar:/seata-server/libs/mysql-connector-j-8.0.33.jar:ro
+      - ./seata/application.yml:/seata-server/resources/application.yml:ro   # 覆盖默认配置
+      - ./seata/mysql-connector-j-8.0.33.jar:/seata-server/libs/mysql-connector-j-8.0.33.jar:ro   # 官方镜像不含 MySQL 驱动，需手动挂载
+    # 官方镜像通过 Jib 构建，需手动拼接 classpath 启动；$$ 是 Compose 对 $ 的转义
     entrypoint: ["/bin/bash", "-c", ". /seata-setup.sh; exec java $$JAVA_OPT -cp $$(cat /seata-server/jib-classpath-file):/seata-server/libs/mysql-connector-j-8.0.33.jar $$(cat /seata-server/jib-main-class-file)"]
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # Elasticsearch：搜索/分析引擎
+  # 基于本地 Dockerfile 构建，额外安装 IK 中文分词插件
+  # ---------------------------------------------------------------------------
   elasticsearch:
     build:
       context: ./elasticsearch
@@ -96,11 +155,12 @@ services:
     restart: always
     environment:
       TZ: Asia/Shanghai
-      discovery.type: single-node
-      xpack.security.enabled: "false"
+      discovery.type: single-node              # 单节点模式，跳过集群选举
+      xpack.security.enabled: "false"          # 本地环境关闭认证，切勿用于生产
       xpack.security.enrollment.enabled: "false"
-      bootstrap.memory_lock: "true"
+      bootstrap.memory_lock: "true"            # 锁定物理内存，避免被换出导致性能抖动
       ES_JAVA_OPTS: "-Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}"
+    # 放开内存锁定和文件句柄数限制，否则 bootstrap.memory_lock 会生效失败
     ulimits:
       memlock:
         soft: -1
@@ -109,18 +169,21 @@ services:
         soft: 65536
         hard: 65536
     ports:
-      - "${ES_HTTP_PORT:-9200}:9200"
+      - "${ES_HTTP_PORT:-9200}:9200"           # HTTP API 端口
     volumes:
-      - es-data:/usr/share/elasticsearch/data
+      - es-data:/usr/share/elasticsearch/data  # 索引数据持久化
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 60
-      start_period: 60s
+      start_period: 60s   # ES 启动较慢，给予较长冷启动时间
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # Kibana：Elasticsearch 可视化界面
+  # ---------------------------------------------------------------------------
   kibana:
     image: kibana:${KIBANA_VERSION:-8.15.3}
     container_name: middleware-kibana
@@ -130,9 +193,9 @@ services:
         condition: service_started
     environment:
       TZ: Asia/Shanghai
-      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
-      XPACK_SECURITY_ENABLED: "false"
-      I18N_LOCALE: zh-CN
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200   # 指向 ES，容器间通过服务名访问
+      XPACK_SECURITY_ENABLED: "false"                  # 与 ES 关闭安全认证保持一致
+      I18N_LOCALE: zh-CN                               # 界面中文
     ports:
       - "${KIBANA_PORT:-5601}:5601"
     healthcheck:
@@ -144,7 +207,11 @@ services:
     networks:
       - middleware-net
 
-  # 镜像以 rocketmq(uid 3000) 运行，空命名卷默认为 root 属主，需一次性修正
+  # ---------------------------------------------------------------------------
+  # RocketMQ 一次性初始化任务
+  # RocketMQ 镜像以 uid 3000 运行，而已命名卷默认属主为 root，会导致无权写入；
+  # 这里以 root 身份先修正卷的属主，成功后退出（restart: "no"）
+  # ---------------------------------------------------------------------------
   rocketmq-volume-init:
     image: apache/rocketmq:${ROCKETMQ_VERSION:-5.3.2}
     container_name: middleware-rocketmq-volume-init
@@ -157,24 +224,31 @@ services:
       - rocketmq-namesrv-logs:/mnt/namesrv-logs
       - rocketmq-broker-logs:/mnt/broker-logs
 
+  # ---------------------------------------------------------------------------
+  # RocketMQ NameServer：路由注册与发现
+  # ---------------------------------------------------------------------------
   rocketmq-namesrv:
     image: apache/rocketmq:${ROCKETMQ_VERSION:-5.3.2}
     container_name: middleware-rocketmq-namesrv
     restart: always
     depends_on:
       rocketmq-volume-init:
-        condition: service_completed_successfully
+        condition: service_completed_successfully   # 等卷权限修正完成后再启动
     environment:
       TZ: Asia/Shanghai
       JAVA_OPT_EXT: "-Xms${ROCKETMQ_NAMESRV_HEAP:-256m} -Xmx${ROCKETMQ_NAMESRV_HEAP:-256m} -Xmn128m"
     command: sh mqnamesrv
     ports:
-      - "${ROCKETMQ_NAMESRV_PORT:-9876}:9876"
+      - "${ROCKETMQ_NAMESRV_PORT:-9876}:9876"   # 客户端与 Broker 都从这里获取路由信息
     volumes:
       - rocketmq-namesrv-logs:/home/rocketmq/logs
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # RocketMQ Broker：消息存储与投递
+  # 配置来自挂载的 rocketmq/broker.conf
+  # ---------------------------------------------------------------------------
   rocketmq-broker:
     image: apache/rocketmq:${ROCKETMQ_VERSION:-5.3.2}
     container_name: middleware-rocketmq-broker
@@ -186,20 +260,23 @@ services:
         condition: service_started
     environment:
       TZ: Asia/Shanghai
-      NAMESRV_ADDR: rocketmq-namesrv:9876
+      NAMESRV_ADDR: rocketmq-namesrv:9876   # Broker 注册到的 NameServer 地址
       JAVA_OPT_EXT: "-Xms${ROCKETMQ_BROKER_HEAP:-512m} -Xmx${ROCKETMQ_BROKER_HEAP:-512m} -Xmn256m"
     command: sh mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/conf/broker.conf
     ports:
-      - "${ROCKETMQ_BROKER_PORT:-10911}:10911"
-      - "${ROCKETMQ_BROKER_VIP_PORT:-10909}:10909"
-      - "${ROCKETMQ_BROKER_HA_PORT:-10912}:10912"
+      - "${ROCKETMQ_BROKER_PORT:-10911}:10911"     # Broker 主端口（客户端收发消息）
+      - "${ROCKETMQ_BROKER_VIP_PORT:-10909}:10909" # VIP 通道端口
+      - "${ROCKETMQ_BROKER_HA_PORT:-10912}:10912"  # 主从同步端口
     volumes:
-      - ./rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
-      - rocketmq-store:/home/rocketmq/store
+      - ./rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro   # 自定义 Broker 配置
+      - rocketmq-store:/home/rocketmq/store                           # 消息数据持久化
       - rocketmq-broker-logs:/home/rocketmq/logs
     networks:
       - middleware-net
 
+  # ---------------------------------------------------------------------------
+  # RocketMQ Dashboard：Web 管理控制台
+  # ---------------------------------------------------------------------------
   rocketmq-dashboard:
     image: apacherocketmq/rocketmq-dashboard:${ROCKETMQ_DASHBOARD_VERSION:-1.0.0}
     container_name: middleware-rocketmq-dashboard
@@ -208,19 +285,23 @@ services:
       - rocketmq-namesrv
     environment:
       TZ: Asia/Shanghai
+      # 指定 NameServer 地址，并关闭 VIP 通道以便通过容器网络访问
       JAVA_OPTS: "-Xms${ROCKETMQ_DASHBOARD_HEAP:-256m} -Xmx${ROCKETMQ_DASHBOARD_HEAP:-256m} -Drocketmq.namesrv.addr=rocketmq-namesrv:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false"
     ports:
       - "${ROCKETMQ_DASHBOARD_PORT:-8080}:8080"
     networks:
       - middleware-net
 
+# 命名数据卷：由 Docker 管理，docker compose down 不会删除，down -v 会清空
 volumes:
-  mysql-data:
-  es-data:
-  rocketmq-store:
-  rocketmq-namesrv-logs:
-  rocketmq-broker-logs:
+  redis-data:            # Redis AOF/RDB 数据
+  mysql-data:            # MySQL 数据
+  es-data:               # Elasticsearch 索引数据
+  rocketmq-store:        # Broker 消息存储
+  rocketmq-namesrv-logs: # NameServer 日志
+  rocketmq-broker-logs:  # Broker 日志
 
+# 自定义桥接网络：所有服务接入同一网络，可通过服务名互相访问
 networks:
   middleware-net:
     driver: bridge

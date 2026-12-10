@@ -10,7 +10,7 @@
     <packaging>pom</packaging>
     <modules>
         <module>services</module>
-        <module>model</module>
+        <module>common</module>
         <module>gateway</module>
     </modules>
     <modelVersion>4.0.0</modelVersion>

@@ -1,5 +1,5 @@
 server:
-  port: 7091
+  port: 7091   # Seata 控制台端口，与 docker-compose 中的映射保持一致
 
 spring:
   application:
@@ -8,26 +8,32 @@ spring:
 logging:
   config: classpath:logback-spring.xml
   file:
-    path: ${log.home:${user.home}/logs/seata}
+    path: ${log.home:${user.home}/logs/seata}   # 日志目录，可用环境变量 log.home 覆盖
 
+# 控制台登录账号（本地环境简单认证，生产务必修改）
 console:
   user:
     username: seata
     password: seata
 
 seata:
+  # 配置中心：file 表示直接读取本地配置文件（不依赖 Nacos 配置中心）
   config:
     type: file
+
+  # 注册中心：注册到 Nacos，微服务通过它发现 TC 服务
   registry:
     type: nacos
     nacos:
       application: seata-server
-      server-addr: nacos:8848
-      namespace: ""
+      server-addr: nacos:8848   # Compose 服务名，容器网络内解析
+      namespace: ""             # 空表示使用 Nacos 默认 public 命名空间
       group: SEATA_GROUP
       username: nacos
       password: nacos
       context-path: ""
+
+  # 事务存储：db 模式把全局/分支事务数据存入 MySQL，重启不丢事务状态
   store:
     mode: db
     db:
@@ -39,18 +45,23 @@ seata:
       password: seata
       min-conn: 5
       max-conn: 30
+      # 以下为表名配置，对应 mysql/init 中初始化的 seata 库表
       global-table: global_table
       branch-table: branch_table
       lock-table: lock_table
       distributed-lock-table: distributed_lock
       vgroup-table: vgroup_table
       query-limit: 100
-      max-wait: 5000
+      max-wait: 5000   # 锁等待超时（毫秒）
+
   server:
-    service-port: 8091
+    service-port: 8091   # TC 对外服务端口（客户端连接用），与 compose 端口映射一致
+
   security:
+    # 控制台令牌签名密钥，生产环境务必替换；泄露可伪造控制台会话
     secretKey: SeataSecretKey0c382ef121d778043159209298fd40bf3850a017
-    tokenValidityInMilliseconds: 1800000
+    tokenValidityInMilliseconds: 1800000   # 令牌有效期 30 分钟
     csrf-ignore-urls: /metadata/v1/**
+    # 无需认证即可访问的静态资源/接口白名单
     ignore:
       urls: /,/**/*.css,/**/*.js,/**/*.html,/**/*.map,/**/*.svg,/**/*.png,/**/*.jpeg,/**/*.ico,/api/v1/auth/login,/version.json,/health,/error,/vgroup/v1/**

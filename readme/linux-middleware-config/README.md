@@ -1,15 +1,16 @@
 # 中间件部署说明（Docker Compose）
 
-> MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana / RocketMQ 一体化本地开发环境
+> Redis / MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana / RocketMQ 一体化本地开发环境
 > 宿主机 IP：`192.168.198.128`（如本机 IP 变化，请全局替换该地址）
 
----
+---                                                                                                                         
 
 ## 1. 组件概览
 
 | 组件 | 镜像 | 版本 | 端口 | 说明 |
 |---|---|---|---|---|
 | MySQL | `mysql:8.0` | 8.0 | 3306 | 数据库，字符集 utf8mb4，时区 Asia/Shanghai |
+| Redis | `redis:7.2-alpine` | 7.2 | 6379 | 缓存 / 分布式锁 / 轻量消息队列，AOF 持久化，密码 `123456` |
 | Nacos | `nacos/nacos-server:v2.4.3` | 2.4.3 | 8848 / 9848 | 注册中心 + 配置中心，standalone 模式，MySQL 存储 |
 | Sentinel | `bladex/sentinel-dashboard:1.8.8` | 1.8.8 | 8858 | 流量控制控制台 |
 | Seata | `apache/seata-server:2.3.0` | 2.3.0 | 8091 / 7091 | 分布式事务 TC 服务，MySQL 存储，注册到 Nacos |
@@ -34,6 +35,7 @@
 | Seata 控制台 | http://192.168.198.128:7091 | `seata / seata` |
 | Seata TC 服务 | `192.168.198.128:8091` | 客户端通过 Nacos 自动发现 |
 | MySQL | `192.168.198.128:3306` | `root / root` |
+| Redis | `192.168.198.128:6379` | 密码 `123456`（`requirepass`） |
 | Elasticsearch | http://192.168.198.128:9200 | 无鉴权（xpack.security 已关闭） |
 | Kibana | http://192.168.198.128:5601 | 无登录页（随 ES 关闭 xpack 安全） |
 | RocketMQ Dashboard | http://192.168.198.128:8080 | 无登录 |
@@ -55,13 +57,15 @@
 
 ```
 middleware/
-├── docker-compose.yml                    # 编排文件（10 个服务，含一次性卷初始化）
+├── docker-compose.yml                    # 编排文件（11 个服务，含一次性卷初始化）
 ├── .env                                  # 版本 / 端口 / root 密码 / 各服务堆大小
 ├── elasticsearch/
 │   └── Dockerfile                        # 官方 ES 镜像 + analysis-ik 中文分词插件
 ├── mysql/init/
 │   ├── 01-nacos-schema.sql               # Nacos 建表 + nacos 账号
 │   └── 02-seata-schema.sql               # Seata 建表 + seata 账号
+├── redis/
+│   └── redis.conf                        # Redis 配置（AOF 持久化 / 关闭保护模式）
 ├── rocketmq/
 │   └── broker.conf                       # Broker 配置（brokerIP1 / 自动建 Topic）
 └── seata/
@@ -72,6 +76,7 @@ middleware/
 关键配置说明：
 
 - **Nacos**：`MODE=standalone`，`SPRING_DATASOURCE_PLATFORM=mysql`，连接 `mysql:3306/nacos_config`，JVM 256m~512m
+- **Redis**：`redis:7.2-alpine`，配置来自 `redis/redis.conf`（`appendonly yes` AOF 持久化，数据存 `redis-data` 卷；`requirepass 123456` 开启密码认证，客户端需先 `AUTH`）
 - **Seata**：`store.mode=db`（数据源 `seata` 库），`registry.type=nacos`（应用名 `seata-server`、组 `SEATA_GROUP`、集群 `default`），控制台端口 7091、TC 端口 8091
 - **Seata 驱动注入**：compose 中覆盖了 entrypoint，将 `mysql-connector-j-8.0.33.jar` 追加到 classpath；升级 Seata 版本时注意保留该逻辑
 - **Elasticsearch**：`discovery.type=single-node`，数据卷 `es-data`，端口仅暴露 9200（REST）；`ES_HEAP` 控制堆内存（默认 1g）；`bootstrap.memory_lock=true` 需要 `vm.max_map_count >= 262144`（本机已是 1048576）
@@ -91,6 +96,7 @@ cd /home/tikeyc/qoder-workspace/middleware
 
 # 查看状态 / 日志
 docker compose ps
+docker compose logs -f redis
 docker compose logs -f nacos
 docker compose logs -f seata
 docker compose logs -f elasticsearch
@@ -107,6 +113,9 @@ docker compose down -v                   # 停止并删除数据卷（会清空 
 
 # 进入 MySQL
 docker exec -it middleware-mysql mysql -uroot -proot
+
+# 进入 Redis 命令行
+docker exec -it middleware-redis redis-cli -a 123456
 
 # RocketMQ 管理命令（mqadmin）
 docker exec middleware-rocketmq-broker sh mqadmin clusterList -n rocketmq-namesrv:9876
@@ -205,7 +214,7 @@ rocketmq:
 
 1. **首次初始化**：MySQL 的建库建表脚本只在数据卷为空时执行；修改初始化 SQL 后需 `docker compose down -v` 后重新启动才会生效（会清空数据）。
 2. **跨机器访问**：Seata 向 Nacos 注册的是容器内网 IP（如 `172.18.0.x:8091`），宿主机上的应用可直接访问；**局域网其他机器**的应用无法直接连通该 IP，需将相关应用放入同一 docker 网络，或改用 host 网络 / 注册宿主机 IP。
-3. **安全提醒**：当前 MySQL root、Sentinel、Seata 控制台均为默认弱口令，Nacos 未开启鉴权，Elasticsearch/Kibana 关闭了 xpack 安全，仅适合本地开发；对公网开放前请修改密码、开启 Nacos 鉴权和 ES/Kibana 安全认证。
+3. **安全提醒**：当前 MySQL root、Sentinel、Seata 控制台均为默认弱口令，Nacos 未开启鉴权，Elasticsearch/Kibana 关闭了 xpack 安全，Redis 使用弱口令 `123456`，仅适合本地开发；对公网开放前请修改密码、开启 Nacos 鉴权和 ES/Kibana 安全认证，并为 Redis 更换强密码/配置 ACL。
 4. **网络环境**：本机外网带宽受限（单连接约 60–90 KB/s），拉取大镜像较慢，已配置多镜像加速源并建议多镜像并行拉取。
 5. **升级版本**：改 `.env` 中版本号后执行 `docker compose pull && docker compose up -d`（RocketMQ 升级时注意确认新版镜像脚本仍支持 `JAVA_OPT_EXT` 覆盖堆参数，默认堆为 8g，内存不足会启动失败）；**升级 Elasticsearch 时需执行 `docker compose build elasticsearch`**（自定义镜像内含 IK 插件，插件版本随 `ES_VERSION` 自动匹配），再 `docker compose up -d elasticsearch`；升级 Seata 时需确认镜像内 classpath 与配置项（本项目已适配 `apache/seata-server` 与 `vgroup-table` 配置项）。
 
@@ -253,4 +262,9 @@ docker exec middleware-rocketmq-broker sh mqadmin consumeMessage -n rocketmq-nam
 
 # 13. RocketMQ Dashboard 可访问（期望 200）
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
+
+# 14. Redis 就绪（期望 PONG，且 set/get 返回 hello；未认证时应返回 NOAUTH）
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning ping
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning set test:key hello
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning get test:key
 ```

@@ -4,6 +4,7 @@ import com.tikeyc.product.bean.ProductEntity;
 import com.tikeyc.product.domain.dto.BrandPriceStatsBucket;
 import com.tikeyc.product.domain.dto.CategoryBucket;
 import com.tikeyc.product.domain.dto.ItemSearchResult;
+import com.tikeyc.product.domain.entity.ItemEntity;
 import com.tikeyc.product.service.ItemService;
 import com.tikeyc.product.service.ProductService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +35,11 @@ public class ProductController {
         System.out.println("request: " + request.getRequestURL());
         System.out.println("X-TOKEN: " + token);
         return productService.getProduct(productId);
+    }
+
+    @GetMapping("/getItem/{productId}")
+    public ItemEntity getItem(@PathVariable Long productId) {
+        return itemService.getItemById(productId);
     }
 
     @GetMapping("/esVersion")

@@ -94,7 +94,7 @@
 ```text
 spring-cloud-app
 ├── pom.xml                 # 聚合父工程，统一版本管理
-├── model                   # 公共模块：共享实体 + 统一响应体
+├── common                  # 公共模块：共享实体、统一响应体、缓存工具类
 ├── services                # 业务服务聚合
 │   ├── service-order       # 订单服务（8000）
 │   ├── service-product     # 商品服务（9000）
@@ -475,7 +475,7 @@ nc -zv 192.168.198.128 7091
     <packaging>pom</packaging>
     <modules>
         <module>services</module>
-        <module>model</module>
+        <module>common</module>
         <module>gateway</module>
     </modules>
     <modelVersion>4.0.0</modelVersion>
@@ -520,9 +520,9 @@ nc -zv 192.168.198.128 7091
 </project>
 ```
 
-### 2.2 公共模块 `model`
+### 2.2 公共模块 `common`
 
-`model` 只放共享实体与统一响应体，被 `services` 依赖，避免各服务重复定义。
+`common` 只放共享实体、统一响应体与通用工具类（如缓存工具 `CacheClient`），被 `services` 依赖，避免各服务重复定义。
 
 ```xml
 <project ...>
@@ -531,7 +531,7 @@ nc -zv 192.168.198.128 7091
         <artifactId>spring-cloud-app</artifactId>
         <version>0.0.1-SNAPSHOT</version>
     </parent>
-    <artifactId>model</artifactId>
+    <artifactId>common</artifactId>
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
@@ -547,7 +547,7 @@ nc -zv 192.168.198.128 7091
 </project>
 ```
 
-统一响应体 `model/src/main/java/com/tikeyc/common/ResponseMessage.java`：
+统一响应体 `common/src/main/java/com/tikeyc/common/ResponseMessage.java`：
 
 ```java
 package com.tikeyc.common;
@@ -651,7 +651,7 @@ public class ProductEntity {
     <dependencies>
         <dependency>
             <groupId>com.tikeyc</groupId>
-            <artifactId>model</artifactId>
+            <artifactId>common</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
         <!-- Seata 分布式事务 -->
@@ -696,7 +696,7 @@ public class ProductEntity {
 
 > 公共依赖放在 `services` 的 `<dependencies>`（不是 `dependencyManagement`）里，意味着**每个子服务都会继承这些 starter**。这是仓库的做法，适合学习/演示；严格的生产工程更推荐按需引入，避免网关等服务被误引入 Web 相关依赖。
 
-构建顺序：`services` 依赖 `model`，直接在根目录 `mvn clean install` 由 Maven reactor 处理顺序即可。
+构建顺序：`services` 依赖 `common`，直接在根目录 `mvn clean install` 由 Maven reactor 处理顺序即可。
 
 ---
 
@@ -1981,7 +1981,7 @@ curl "http://localhost:12000/purchase?userId=1&commodityCode=P0001&count=5"
 ### 11.1 构建
 
 ```bash
-# 根目录执行，reactor 保证 model 先于 services 构建
+# 根目录执行，reactor 保证 common 先于 services 构建
 mvn clean package -DskipTests
 ```
 

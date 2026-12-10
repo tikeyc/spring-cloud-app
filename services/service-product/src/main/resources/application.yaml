@@ -6,6 +6,7 @@ spring:
   profiles:
     include:
       - feign
+      - redis
   config:
     # optional: 配置中心不可用时不阻断启动
     import: optional:nacos:service-product.yaml
@@ -40,3 +41,6 @@ rocketmq:
 logging:
   level:
     com.tikeyc.product.feign: debug
+    # Mapper 接口包设为 debug 后，MyBatis 会把每条 SQL 以 Preparing / Parameters / Total 形式打到控制台；
+    # 若还想把查询结果集也一起输出，可改用 mybatis-plus.configuration.log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    com.tikeyc.product.mapper: debug
