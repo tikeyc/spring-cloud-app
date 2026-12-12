@@ -1,1 +1,2 @@
 com.tikeyc.common.config.CacheAutoConfiguration
+com.tikeyc.common.config.RedissonConfig

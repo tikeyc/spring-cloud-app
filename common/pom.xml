@@ -15,6 +15,8 @@
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- 3.x 依赖 Netty 4.1，与 Spring Boot 3.3.4 管理的版本一致；4.x 升到 Netty 4.2，会被 Boot 降级导致不兼容 -->
+        <redisson.version>3.52.0</redisson.version>
     </properties>
 
     <dependencies>
@@ -28,6 +30,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
             <optional>true</optional>
+        </dependency>
+        <!-- Redisson：分布式锁、分布式集合等；RedissonConfig 仅在配置了 spring.data.redis.host 时生效 -->
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson</artifactId>
+            <version>${redisson.version}</version>
         </dependency>
         <dependency>
             <groupId>cn.hutool</groupId>

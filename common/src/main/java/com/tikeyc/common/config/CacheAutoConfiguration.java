@@ -1,6 +1,7 @@
 package com.tikeyc.common.config;
 
 import com.tikeyc.common.utils.CacheClient;
+import com.tikeyc.common.utils.RedisIdWorker;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -19,5 +20,11 @@ public class CacheAutoConfiguration {
     @ConditionalOnMissingBean
     public CacheClient cacheClient(StringRedisTemplate stringRedisTemplate) {
         return new CacheClient(stringRedisTemplate);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public RedisIdWorker redisIdWorker(StringRedisTemplate stringRedisTemplate) {
+        return new RedisIdWorker(stringRedisTemplate);
     }
 }
