@@ -31,6 +31,12 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- Lettuce 连接池：RedisReplicaAutoConfiguration 按 spring.data.redis.lettuce.pool.* 配置池参数 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+            <optional>true</optional>
+        </dependency>
         <!-- Redisson：分布式锁、分布式集合等；RedissonConfig 仅在配置了 spring.data.redis.host 时生效 -->
         <dependency>
             <groupId>org.redisson</groupId>

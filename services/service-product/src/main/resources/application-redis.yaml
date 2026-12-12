@@ -1,10 +1,17 @@
 spring:
   data:
     redis:
+      # 主节点：写命令、Redisson 分布式锁都发往这里
       host: 192.168.198.128
       port: 6379
       password: 123456
       timeout: 15000
+      # 从节点：enabled=true 时 Redisson 切主从模式，RedisTemplate 读请求优先走从节点；
+      # 从节点地址单独配置，因为 Docker 端口映射后主节点 INFO 里的复制地址不可直接访问
+      replica:
+        enabled: true
+        host: 192.168.198.128
+        port: 6380
       lettuce:
         pool:
           max-active: 8

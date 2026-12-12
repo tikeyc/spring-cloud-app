@@ -1,2 +1,3 @@
 com.tikeyc.common.config.CacheAutoConfiguration
 com.tikeyc.common.config.RedissonConfig
+com.tikeyc.common.config.RedisReplicaAutoConfiguration

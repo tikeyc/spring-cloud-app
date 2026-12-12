@@ -40,6 +40,34 @@ services:
       - middleware-net
 
   # ---------------------------------------------------------------------------
+  # Redis 从节点：复制 redis 主节点（replicaof redis 6379），默认只读
+  # 配置来自挂载的 redis/redis-slave.conf
+  # ---------------------------------------------------------------------------
+  redis-slave:
+    image: redis:${REDIS_VERSION:-7.2}-alpine
+    container_name: middleware-redis-slave
+    restart: always
+    depends_on:
+      redis:
+        condition: service_healthy   # 等主节点就绪后建立复制
+    environment:
+      TZ: Asia/Shanghai
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "${REDIS_SLAVE_PORT:-6380}:6379"
+    volumes:
+      - ./redis/redis-slave.conf:/usr/local/etc/redis/redis.conf:ro   # 自定义配置（含 replicaof）
+      - redis-slave-data:/data                                        # 从节点数据持久化
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a 123456 --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - middleware-net
+
+  # ---------------------------------------------------------------------------
   # MySQL：Nacos 与 Seata 共用的元数据库
   # 首次启动时会执行 mysql/init/ 下的 SQL 初始化 Nacos、Seata 的库表
   # ---------------------------------------------------------------------------
@@ -294,7 +322,8 @@ services:
 
 # 命名数据卷：由 Docker 管理，docker compose down 不会删除，down -v 会清空
 volumes:
-  redis-data:            # Redis AOF/RDB 数据
+  redis-data:            # Redis（主节点）AOF/RDB 数据
+  redis-slave-data:      # Redis（从节点）AOF/RDB 数据
   mysql-data:            # MySQL 数据
   es-data:               # Elasticsearch 索引数据
   rocketmq-store:        # Broker 消息存储

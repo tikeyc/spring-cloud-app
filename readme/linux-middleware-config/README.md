@@ -3,14 +3,15 @@
 > Redis / MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana / RocketMQ 一体化本地开发环境
 > 宿主机 IP：`192.168.198.128`（如本机 IP 变化，请全局替换该地址）
 
----                                                                                                                         
+---
 
 ## 1. 组件概览
 
 | 组件 | 镜像 | 版本 | 端口 | 说明 |
 |---|---|---|---|---|
 | MySQL | `mysql:8.0` | 8.0 | 3306 | 数据库，字符集 utf8mb4，时区 Asia/Shanghai |
-| Redis | `redis:7.2-alpine` | 7.2 | 6379 | 缓存 / 分布式锁 / 轻量消息队列，AOF 持久化，密码 `123456` |
+| Redis（主） | `redis:7.2-alpine` | 7.2 | 6379 | 缓存 / 分布式锁 / 轻量消息队列，AOF 持久化，密码 `123456` |
+| Redis（从） | `redis:7.2-alpine` | 7.2 | 6380 | 从节点，`replicaof` 主节点，默认只读，AOF 持久化，密码 `123456` |
 | Nacos | `nacos/nacos-server:v2.4.3` | 2.4.3 | 8848 / 9848 | 注册中心 + 配置中心，standalone 模式，MySQL 存储 |
 | Sentinel | `bladex/sentinel-dashboard:1.8.8` | 1.8.8 | 8858 | 流量控制控制台 |
 | Seata | `apache/seata-server:2.3.0` | 2.3.0 | 8091 / 7091 | 分布式事务 TC 服务，MySQL 存储，注册到 Nacos |
@@ -36,6 +37,7 @@
 | Seata TC 服务 | `192.168.198.128:8091` | 客户端通过 Nacos 自动发现 |
 | MySQL | `192.168.198.128:3306` | `root / root` |
 | Redis | `192.168.198.128:6379` | 密码 `123456`（`requirepass`） |
+| Redis 从节点 | `192.168.198.128:6380` | 密码 `123456`，只读（写操作请连主节点） |
 | Elasticsearch | http://192.168.198.128:9200 | 无鉴权（xpack.security 已关闭） |
 | Kibana | http://192.168.198.128:5601 | 无登录页（随 ES 关闭 xpack 安全） |
 | RocketMQ Dashboard | http://192.168.198.128:8080 | 无登录 |
@@ -57,7 +59,7 @@
 
 ```
 middleware/
-├── docker-compose.yml                    # 编排文件（11 个服务，含一次性卷初始化）
+├── docker-compose.yml                    # 编排文件（12 个服务，含一次性卷初始化）
 ├── .env                                  # 版本 / 端口 / root 密码 / 各服务堆大小
 ├── elasticsearch/
 │   └── Dockerfile                        # 官方 ES 镜像 + analysis-ik 中文分词插件
@@ -65,7 +67,8 @@ middleware/
 │   ├── 01-nacos-schema.sql               # Nacos 建表 + nacos 账号
 │   └── 02-seata-schema.sql               # Seata 建表 + seata 账号
 ├── redis/
-│   └── redis.conf                        # Redis 配置（AOF 持久化 / 关闭保护模式）
+│   ├── redis.conf                        # 主节点配置（AOF 持久化 / 密码 / 自动重写）
+│   └── redis-slave.conf                  # 从节点配置（replicaof 主节点 / masterauth）
 ├── rocketmq/
 │   └── broker.conf                       # Broker 配置（brokerIP1 / 自动建 Topic）
 └── seata/
@@ -76,7 +79,8 @@ middleware/
 关键配置说明：
 
 - **Nacos**：`MODE=standalone`，`SPRING_DATASOURCE_PLATFORM=mysql`，连接 `mysql:3306/nacos_config`，JVM 256m~512m
-- **Redis**：`redis:7.2-alpine`，配置来自 `redis/redis.conf`（`appendonly yes` AOF 持久化，数据存 `redis-data` 卷；`requirepass 123456` 开启密码认证，客户端需先 `AUTH`）
+- **Redis**：`redis:7.2-alpine`，配置来自 `redis/redis.conf`（`appendonly yes` AOF 持久化，数据存 `redis-data` 卷；`auto-aof-rewrite-percentage 100` + `auto-aof-rewrite-min-size 64mb` 开启自动重写；`requirepass 123456` 开启密码认证，客户端需先 `AUTH`）
+- **Redis 从节点**：`redis-slave` 通过 `replicaof redis 6379` + `masterauth 123456` 复制主节点，默认只读，数据存 `redis-slave-data` 卷；对外端口 6380（容器内仍为 6379）
 - **Seata**：`store.mode=db`（数据源 `seata` 库），`registry.type=nacos`（应用名 `seata-server`、组 `SEATA_GROUP`、集群 `default`），控制台端口 7091、TC 端口 8091
 - **Seata 驱动注入**：compose 中覆盖了 entrypoint，将 `mysql-connector-j-8.0.33.jar` 追加到 classpath；升级 Seata 版本时注意保留该逻辑
 - **Elasticsearch**：`discovery.type=single-node`，数据卷 `es-data`，端口仅暴露 9200（REST）；`ES_HEAP` 控制堆内存（默认 1g）；`bootstrap.memory_lock=true` 需要 `vm.max_map_count >= 262144`（本机已是 1048576）
@@ -97,6 +101,7 @@ cd /home/tikeyc/qoder-workspace/middleware
 # 查看状态 / 日志
 docker compose ps
 docker compose logs -f redis
+docker compose logs -f redis-slave
 docker compose logs -f nacos
 docker compose logs -f seata
 docker compose logs -f elasticsearch
@@ -267,4 +272,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
 docker exec middleware-redis redis-cli -a 123456 --no-auth-warning ping
 docker exec middleware-redis redis-cli -a 123456 --no-auth-warning set test:key hello
 docker exec middleware-redis redis-cli -a 123456 --no-auth-warning get test:key
+
+# 15. Redis 主从复制正常（主节点期望 connected_slaves:1，从节点期望 role:slave、master_link_status:up）
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning info replication | grep -E 'role|connected_slaves'
+docker exec middleware-redis-slave redis-cli -a 123456 --no-auth-warning info replication | grep -E 'role|master_link_status'
 ```
