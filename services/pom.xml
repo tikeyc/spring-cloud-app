@@ -69,6 +69,11 @@
             <artifactId>hutool-all</artifactId>
             <version>5.8.48</version>
         </dependency>
+        <dependency>
+            <groupId>com.xuxueli</groupId>
+            <artifactId>xxl-job-core</artifactId>
+            <version>2.4.2</version>
+        </dependency>
     </dependencies>
 
 </project>

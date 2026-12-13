@@ -7,6 +7,7 @@ spring:
     include:
       - feign
       - redis
+      - xxljob
   config:
     # optional: 配置中心不可用时不阻断启动
     import: optional:nacos:service-product.yaml

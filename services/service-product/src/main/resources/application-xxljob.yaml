@@ -1,0 +1,14 @@
+xxl:
+  job:
+    admin:
+      # 调度中心地址：8081 端口 + XXL-Job 默认上下文路径 /xxl-job-admin
+      # 若控制台直接挂在根路径（浏览器访问 http://192.168.198.128:8081 就是登录页），去掉 /xxl-job-admin
+      addresses: http://192.168.198.128:8081/xxl-job-admin   # 调度中心地址
+    accessToken: xxl_job_access_token                        # 与调度中心 xxl.job.accessToken 保持一致
+    executor:
+      appname: service-product-executor   # 需先在控制台「执行器管理」中新增同名执行器（注册方式选自动注册）
+      address: ""                         # 为空时由调度中心按 ip:port 自动生成回调地址
+      ip: ""                              # 为空时自动选取本机网卡 IP，多网卡/虚拟机环境可写死
+      port: 9999                          # 执行器内嵌 HTTP 端口，被调度中心回调
+      logpath: ./logs/xxl-job
+      logretentiondays: 30

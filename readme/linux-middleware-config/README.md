@@ -1,6 +1,6 @@
 # 中间件部署说明（Docker Compose）
 
-> Redis / MySQL / Nacos / Sentinel / Seata / Elasticsearch / Kibana / RocketMQ 一体化本地开发环境
+> Redis / MySQL / Nacos / Sentinel / Seata / XXL-JOB / Elasticsearch / Kibana / RocketMQ 一体化本地开发环境
 > 宿主机 IP：`192.168.198.128`（如本机 IP 变化，请全局替换该地址）
 
 ---
@@ -15,6 +15,7 @@
 | Nacos | `nacos/nacos-server:v2.4.3` | 2.4.3 | 8848 / 9848 | 注册中心 + 配置中心，standalone 模式，MySQL 存储 |
 | Sentinel | `bladex/sentinel-dashboard:1.8.8` | 1.8.8 | 8858 | 流量控制控制台 |
 | Seata | `apache/seata-server:2.3.0` | 2.3.0 | 8091 / 7091 | 分布式事务 TC 服务，MySQL 存储，注册到 Nacos |
+| XXL-JOB | `xuxueli/xxl-job-admin:2.4.2` | 2.4.2 | 8081 | 分布式任务调度中心，数据存 MySQL `xxl_job` 库，访问路径 `/xxl-job-admin` |
 | Elasticsearch | `middleware-elasticsearch:8.15.3`（基于 `elasticsearch:8.15.3` 构建） | 8.15.3 | 9200 | 搜索引擎，单节点模式，关闭 xpack 安全，堆内存 1g，内置 analysis-ik 中文分词插件 |
 | Kibana | `kibana:8.15.3` | 8.15.3 | 5601 | ES 可视化控制台，中文界面，连接 `elasticsearch:9200` |
 | RocketMQ NameServer | `apache/rocketmq:5.3.2` | 5.3.2 | 9876 | 路由注册中心，堆内存 256m |
@@ -35,6 +36,7 @@
 | Sentinel 控制台 | http://192.168.198.128:8858 | `sentinel / sentinel` |
 | Seata 控制台 | http://192.168.198.128:7091 | `seata / seata` |
 | Seata TC 服务 | `192.168.198.128:8091` | 客户端通过 Nacos 自动发现 |
+| XXL-JOB 控制台 | http://192.168.198.128:8081/xxl-job-admin | `admin / 123456` |
 | MySQL | `192.168.198.128:3306` | `root / root` |
 | Redis | `192.168.198.128:6379` | 密码 `123456`（`requirepass`） |
 | Redis 从节点 | `192.168.198.128:6380` | 密码 `123456`，只读（写操作请连主节点） |
@@ -49,6 +51,7 @@
 |---|---|---|---|
 | `nacos_config` | Nacos 配置持久化 | 12 | `nacos / nacos` |
 | `seata` | Seata 事务存储 | 5（global/branch/lock/distributed_lock/vgroup_table） | `seata / seata` |
+| `xxl_job` | XXL-JOB 调度中心 | 8 | `root / root`（随 `MYSQL_ROOT_PASSWORD`） |
 
 - root 密码修改：改 `.env` 中 `MYSQL_ROOT_PASSWORD`（仅影响 root；业务账号固定在初始化 SQL 中）
 - 业务账号在首次初始化时自动创建（见 `mysql/init/*.sql`）
@@ -59,13 +62,14 @@
 
 ```
 middleware/
-├── docker-compose.yml                    # 编排文件（12 个服务，含一次性卷初始化）
+├── docker-compose.yml                    # 编排文件（13 个服务，含一次性卷初始化）
 ├── .env                                  # 版本 / 端口 / root 密码 / 各服务堆大小
 ├── elasticsearch/
 │   └── Dockerfile                        # 官方 ES 镜像 + analysis-ik 中文分词插件
 ├── mysql/init/
 │   ├── 01-nacos-schema.sql               # Nacos 建表 + nacos 账号
-│   └── 02-seata-schema.sql               # Seata 建表 + seata 账号
+│   ├── 02-seata-schema.sql               # Seata 建表 + seata 账号
+│   └── 03-xxl-job-schema.sql             # XXL-JOB 建库建表（官方 2.4.2 脚本）
 ├── redis/
 │   ├── redis.conf                        # 主节点配置（AOF 持久化 / 密码 / 自动重写）
 │   └── redis-slave.conf                  # 从节点配置（replicaof 主节点 / masterauth）
@@ -83,6 +87,7 @@ middleware/
 - **Redis 从节点**：`redis-slave` 通过 `replicaof redis 6379` + `masterauth 123456` 复制主节点，默认只读，数据存 `redis-slave-data` 卷；对外端口 6380（容器内仍为 6379）
 - **Seata**：`store.mode=db`（数据源 `seata` 库），`registry.type=nacos`（应用名 `seata-server`、组 `SEATA_GROUP`、集群 `default`），控制台端口 7091、TC 端口 8091
 - **Seata 驱动注入**：compose 中覆盖了 entrypoint，将 `mysql-connector-j-8.0.33.jar` 追加到 classpath；升级 Seata 版本时注意保留该逻辑
+- **XXL-JOB**：官方镜像入口为 `java -jar app.jar ${PARAMS}`，数据源与 `--xxl.job.accessToken` 全部经 `PARAMS` 注入，连接 `mysql:3306/xxl_job`；接入令牌在 `.env` 的 `XXL_JOB_ACCESS_TOKEN` 修改，**执行器侧 `xxl.job.accessToken` 必须与其一致**；堆内存通过 `JAVA_TOOL_OPTIONS` 控制（默认 512m）；控制台访问路径固定为 `/xxl-job-admin`，默认账号 `admin / 123456`（登录后请改密码）
 - **Elasticsearch**：`discovery.type=single-node`，数据卷 `es-data`，端口仅暴露 9200（REST）；`ES_HEAP` 控制堆内存（默认 1g）；`bootstrap.memory_lock=true` 需要 `vm.max_map_count >= 262144`（本机已是 1048576）
 - **ES 中文分词**：使用 `elasticsearch/Dockerfile` 基于官方镜像安装 [analysis-ik](https://github.com/infinilabs/analysis-ik)（安装包来自 `get.infini.cloud`，版本号取 `ES_VERSION`，需与 ES 版本一致）；compose 中 `elasticsearch` 服务改为 `build`。提供 `ik_smart` / `ik_max_word` 两种分词器
 - **Kibana**：`ELASTICSEARCH_HOSTS=http://elasticsearch:9200`（走容器内网），`XPACK_SECURITY_ENABLED=false` 与 ES 关闭安全保持一致，避免登录页；`I18N_LOCALE=zh-CN` 中文界面
@@ -104,6 +109,7 @@ docker compose logs -f redis
 docker compose logs -f redis-slave
 docker compose logs -f nacos
 docker compose logs -f seata
+docker compose logs -f xxl-job-admin
 docker compose logs -f elasticsearch
 docker compose logs -f kibana
 docker compose logs -f rocketmq-namesrv
@@ -189,6 +195,26 @@ seata:
 > 依赖：`spring-cloud-starter-alibaba-seata`（或 `io.seata:seata-spring-boot-starter`，版本与 2.3.0 服务端匹配）
 > 业务库中需为每个参与事务的库准备 `undo_log` 表
 
+### XXL-JOB 执行器
+
+```yaml
+xxl:
+  job:
+    admin:
+      addresses: http://192.168.198.128:8081/xxl-job-admin   # 调度中心地址
+    accessToken: xxl_job_access_token                        # 与 .env 中 XXL_JOB_ACCESS_TOKEN 一致
+    executor:
+      appname: my-executor            # 需先在控制台「执行器管理」中新增同名执行器
+      address: ""
+      ip: ""
+      port: 9999                      # 执行器内嵌 HTTP 端口，被调度中心回调
+      logpath: ./logs/xxl-job
+      logretentiondays: 30
+```
+
+> 依赖：`com.xuxueli:xxl-job-core:2.4.2`（与服务端版本一致）
+> 执行器以 SDK 形式嵌入业务应用，无需单独部署；启动后自动注册到调度中心，可在「执行器管理」看到在线机器
+
 ### Elasticsearch
 
 ```yaml
@@ -245,6 +271,9 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7091/
 
 # 6. Seata 已注册进 Nacos（返回 SEATA_GROUP@@seata-server 及实例）
 curl -s "http://127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=seata-server&groupName=SEATA_GROUP"
+
+# 6.1 XXL-JOB 控制台可访问（期望 302 跳转到登录页）
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8081/xxl-job-admin/
 
 # 7. Elasticsearch 就绪（返回 200 和版本信息）
 curl -s http://127.0.0.1:9200/ | grep number

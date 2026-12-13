@@ -1,13 +1,22 @@
 package com.tikeyc.product;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch._types.query_dsl.MatchQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.Query;
+import com.tikeyc.product.domain.dto.ItemSearchResult;
+import com.tikeyc.product.domain.es.ESItemEntity;
+import com.tikeyc.product.repository.ItemRepository;
 import com.tikeyc.product.service.ItemService;
 import com.tikeyc.product.service.impl.ItemServiceImpl;
+import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.elasticsearch.client.elc.NativeQuery;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 
 import java.io.IOException;
+import java.util.List;
 
 @SpringBootTest
 public class ElasticSearchTest {
@@ -21,9 +30,40 @@ public class ElasticSearchTest {
     @Autowired
     private ItemService itemService;
 
+    @Resource
+    private ItemRepository itemRepository;
+
+    @Autowired
+    private ElasticsearchOperations operations;
+
+    @Test
+    public void testESIndex() {
+        var indexOps = operations.indexOps(ESItemEntity.class);
+        indexOps.create();
+        indexOps.putMapping();
+        boolean exists = indexOps.exists();
+//        indexOps.delete();
+        System.out.println(exists);
+    }
+
+    @Test
+    public void testEs() throws IOException {
+        ItemSearchResult itemSearchResult = itemService.searchAll(0, 10);
+        System.out.println(itemSearchResult);
+
+        Query query = MatchQuery.of(m -> m.field("name").query("热风女鞋"))._toQuery();
+        NativeQuery nativeQuery = NativeQuery.builder().withQuery(query).build();
+        List<ESItemEntity> entities = operations.search(nativeQuery, ESItemEntity.class)
+                .stream()
+                .map(hit -> hit.getContent())
+                .toList();
+        System.out.println(entities);
+    }
+
     @Test
     public void test() {
-
+        List<ESItemEntity> entities = itemRepository.getByName("热风女鞋");
+        System.out.println(entities);
     }
 
     /** 1. 根据 item 表结构创建索引库 */

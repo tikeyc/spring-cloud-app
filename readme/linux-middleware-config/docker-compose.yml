@@ -170,6 +170,33 @@ services:
       - middleware-net
 
   # ---------------------------------------------------------------------------
+  # XXL-JOB Admin：分布式任务调度中心（Web 控制台）
+  # 数据落 MySQL 的 xxl_job 库；执行器引入 xxl-job-core 后注册到本服务
+  # 访问路径固定为 /xxl-job-admin，默认账号 admin / 123456
+  # ---------------------------------------------------------------------------
+  xxl-job-admin:
+    image: xuxueli/xxl-job-admin:${XXL_JOB_VERSION:-2.4.2}
+    container_name: middleware-xxl-job-admin
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # 镜像入口为 `java -jar app.jar ${PARAMS}`，数据源与接入令牌均通过 PARAMS 传入
+      PARAMS: >-
+        --spring.datasource.url=jdbc:mysql://mysql:3306/xxl_job?useUnicode=true&characterEncoding=UTF-8&autoReconnect=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+        --spring.datasource.username=root
+        --spring.datasource.password=${MYSQL_ROOT_PASSWORD:-root}
+        --xxl.job.accessToken=${XXL_JOB_ACCESS_TOKEN:-xxl_job_access_token}
+      # 官方镜像未暴露堆参数入口，通过 JAVA_TOOL_OPTIONS 控制 JVM 堆大小
+      JAVA_TOOL_OPTIONS: "-Xms${XXL_JOB_HEAP:-512m} -Xmx${XXL_JOB_HEAP:-512m}"
+    ports:
+      - "${XXL_JOB_PORT:-8081}:8080"   # 控制台 Web 端口（8080 已被 RocketMQ Dashboard 占用）
+    networks:
+      - middleware-net
+
+  # ---------------------------------------------------------------------------
   # Elasticsearch：搜索/分析引擎
   # 基于本地 Dockerfile 构建，额外安装 IK 中文分词插件
   # ---------------------------------------------------------------------------
