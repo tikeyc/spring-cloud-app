@@ -33,3 +33,6 @@ build/
 .vscode/
 
 logs/
+
+### 本地 AI API Key 配置 ###
+application-aiapikey.yaml

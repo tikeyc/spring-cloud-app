@@ -11,6 +11,7 @@
         <module>seata-business</module>
         <module>seata-order</module>
         <module>seata-storage</module>
+        <module>service-ai</module>
     </modules>
     <parent>
         <groupId>com.tikeyc</groupId>

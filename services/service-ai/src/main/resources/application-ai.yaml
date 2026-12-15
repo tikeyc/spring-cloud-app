@@ -1,0 +1,11 @@
+spring:
+  ai:
+    openai:
+      # 阿里云百炼 OpenAI 兼容模式（workspace 专属端点），使用 Spring AI 的 OpenAI starter 接入，不再依赖 Ollama
+#      base-url: 在其他配置文件中已配置
+#      api-key: 在其他配置文件中已配置
+      chat:
+        # base-url 已含 /v1，OpenAI starter 默认会拼 /v1/chat/completions，这里改为 /chat/completions 避免出现 /v1/v1
+        completions-path: /chat/completions
+        options:
+          model: qwen4-max

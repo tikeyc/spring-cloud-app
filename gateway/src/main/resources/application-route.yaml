@@ -22,6 +22,10 @@ spring:
           uri: lb://service-product
           predicates:
             - Path=/api/product/**
+        - id: ai-route
+          uri: lb://service-ai
+          predicates:
+            - Path=/api/ai/**
       default-filters:
         - StripPrefix=1 # 去掉请求路径的前缀 /api
         - AddResponseHeader=X-Request-ABC, 123 # 添加响应头 X-Request-ABC=123
