@@ -15,11 +15,12 @@ name: middleware
 
 services:
   # ---------------------------------------------------------------------------
-  # Redis：缓存 / 分布式锁 / 轻量消息队列（AOF 持久化，本地开发无密码）
-  # 配置来自挂载的 redis/redis.conf
+  # Redis（Redis Stack）：缓存 / 分布式锁 / 轻量消息队列 / 向量检索（RediSearch）/ JSON（RedisJSON）
+  # AOF 持久化，本地开发仅使用弱密码；配置来自挂载的 redis/redis.conf
+  # 注意：镜像入口脚本会注入模块加载参数，这里覆盖 command 后需在配置文件中显式 loadmodule
   # ---------------------------------------------------------------------------
   redis:
-    image: redis:${REDIS_VERSION:-7.2}-alpine
+    image: redis/redis-stack-server:${REDIS_STACK_VERSION:-7.2.0-v18}
     container_name: middleware-redis
     restart: always
     environment:
@@ -40,11 +41,11 @@ services:
       - middleware-net
 
   # ---------------------------------------------------------------------------
-  # Redis 从节点：复制 redis 主节点（replicaof redis 6379），默认只读
-  # 配置来自挂载的 redis/redis-slave.conf
+  # Redis 从节点（Redis Stack）：复制 redis 主节点（replicaof redis 6379），默认只读
+  # 配置来自挂载的 redis/redis-slave.conf（同样需显式加载 RediSearch/RedisJSON 模块）
   # ---------------------------------------------------------------------------
   redis-slave:
-    image: redis:${REDIS_VERSION:-7.2}-alpine
+    image: redis/redis-stack-server:${REDIS_STACK_VERSION:-7.2.0-v18}
     container_name: middleware-redis-slave
     restart: always
     depends_on:

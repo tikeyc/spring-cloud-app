@@ -10,8 +10,8 @@
 | 组件 | 镜像 | 版本 | 端口 | 说明 |
 |---|---|---|---|---|
 | MySQL | `mysql:8.0` | 8.0 | 3306 | 数据库，字符集 utf8mb4，时区 Asia/Shanghai |
-| Redis（主） | `redis:7.2-alpine` | 7.2 | 6379 | 缓存 / 分布式锁 / 轻量消息队列，AOF 持久化，密码 `123456` |
-| Redis（从） | `redis:7.2-alpine` | 7.2 | 6380 | 从节点，`replicaof` 主节点，默认只读，AOF 持久化，密码 `123456` |
+| Redis（主） | `redis/redis-stack-server:7.2.0-v18` | 7.2 | 6379 | 缓存 / 分布式锁 / 轻量消息队列，支持 RediSearch（向量检索）/ RedisJSON，AOF 持久化，密码 `123456` |
+| Redis（从） | `redis/redis-stack-server:7.2.0-v18` | 7.2 | 6380 | 从节点，`replicaof` 主节点，默认只读，AOF 持久化，密码 `123456` |
 | Nacos | `nacos/nacos-server:v2.4.3` | 2.4.3 | 8848 / 9848 | 注册中心 + 配置中心，standalone 模式，MySQL 存储 |
 | Sentinel | `bladex/sentinel-dashboard:1.8.8` | 1.8.8 | 8858 | 流量控制控制台 |
 | Seata | `apache/seata-server:2.3.0` | 2.3.0 | 8091 / 7091 | 分布式事务 TC 服务，MySQL 存储，注册到 Nacos |
@@ -83,8 +83,8 @@ middleware/
 关键配置说明：
 
 - **Nacos**：`MODE=standalone`，`SPRING_DATASOURCE_PLATFORM=mysql`，连接 `mysql:3306/nacos_config`，JVM 256m~512m
-- **Redis**：`redis:7.2-alpine`，配置来自 `redis/redis.conf`（`appendonly yes` AOF 持久化，数据存 `redis-data` 卷；`auto-aof-rewrite-percentage 100` + `auto-aof-rewrite-min-size 64mb` 开启自动重写；`requirepass 123456` 开启密码认证，客户端需先 `AUTH`）
-- **Redis 从节点**：`redis-slave` 通过 `replicaof redis 6379` + `masterauth 123456` 复制主节点，默认只读，数据存 `redis-slave-data` 卷；对外端口 6380（容器内仍为 6379）
+- **Redis**：`redis/redis-stack-server:7.2.0-v18`（版本由 `.env` 的 `REDIS_STACK_VERSION` 控制），配置来自 `redis/redis.conf`（`appendonly yes` AOF 持久化，数据存 `redis-data` 卷；`auto-aof-rewrite-percentage 100` + `auto-aof-rewrite-min-size 64mb` 开启自动重写；`requirepass 123456` 开启密码认证，客户端需先 `AUTH`；通过 `loadmodule` 加载 `rediscompat` / `redisearch` / `rejson`，支持 RediSearch 向量索引与 RedisJSON）
+- **Redis 从节点**：`redis-slave` 同样使用 `redis/redis-stack-server:7.2.0-v18` 并在 `redis-slave.conf` 中显式加载相同模块，通过 `replicaof redis 6379` + `masterauth 123456` 复制主节点，默认只读，数据存 `redis-slave-data` 卷；对外端口 6380（容器内仍为 6379）
 - **Seata**：`store.mode=db`（数据源 `seata` 库），`registry.type=nacos`（应用名 `seata-server`、组 `SEATA_GROUP`、集群 `default`），控制台端口 7091、TC 端口 8091
 - **Seata 驱动注入**：compose 中覆盖了 entrypoint，将 `mysql-connector-j-8.0.33.jar` 追加到 classpath；升级 Seata 版本时注意保留该逻辑
 - **XXL-JOB**：官方镜像入口为 `java -jar app.jar ${PARAMS}`，数据源与 `--xxl.job.accessToken` 全部经 `PARAMS` 注入，连接 `mysql:3306/xxl_job`；接入令牌在 `.env` 的 `XXL_JOB_ACCESS_TOKEN` 修改，**执行器侧 `xxl.job.accessToken` 必须与其一致**；堆内存通过 `JAVA_TOOL_OPTIONS` 控制（默认 512m）；控制台访问路径固定为 `/xxl-job-admin`，默认账号 `admin / 123456`（登录后请改密码）
@@ -305,4 +305,11 @@ docker exec middleware-redis redis-cli -a 123456 --no-auth-warning get test:key
 # 15. Redis 主从复制正常（主节点期望 connected_slaves:1，从节点期望 role:slave、master_link_status:up）
 docker exec middleware-redis redis-cli -a 123456 --no-auth-warning info replication | grep -E 'role|connected_slaves'
 docker exec middleware-redis-slave redis-cli -a 123456 --no-auth-warning info replication | grep -E 'role|master_link_status'
+
+# 16. Redis Stack 模块与向量检索可用（期望 MODULE LIST 含 search/ReJSON，FT._LIST 含 idx:vec_demo）
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning MODULE LIST | grep -E 'search|ReJSON'
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning JSON.SET doc:demo '$' '{"text":"hello","vec":[0.1,0.2,0.3]}'
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning FT.CREATE idx:vec_demo ON JSON PREFIX 1 doc: SCHEMA '$.text' AS text TEXT '$.vec' AS vec VECTOR HNSW 6 TYPE FLOAT32 DIM 3 DISTANCE_METRIC L2
+docker exec middleware-redis redis-cli -a 123456 --no-auth-warning FT.SEARCH idx:vec_demo '*'
+docker exec middleware-redis-slave redis-cli -a 123456 --no-auth-warning FT._LIST
 ```
