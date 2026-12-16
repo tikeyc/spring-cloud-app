@@ -1,11 +1,26 @@
 spring:
   ai:
+#    ollama:
+#      chat:
+#        enabled: true
+#      base-url: http://localhost:11434
     openai:
       # 阿里云百炼 OpenAI 兼容模式（workspace 专属端点），使用 Spring AI 的 OpenAI starter 接入，不再依赖 Ollama
-#      base-url: 在其他配置文件中已配置
-#      api-key: 在其他配置文件中已配置
+      base-url: ${OPEN_BASE_URL} # 配置在环境变量中或aiapikey.yaml
+      api-key: ${OPEN_API_KEY} # 配置在环境变量中或aiapikey.yaml
       chat:
         # base-url 已含 /v1，OpenAI starter 默认会拼 /v1/chat/completions，这里改为 /chat/completions 避免出现 /v1/v1
         completions-path: /chat/completions
         options:
           model: qwen4-max
+      embedding: # 向量
+        # 同 chat：base-url 已含 /v1，默认 /v1/embeddings 会拼成 /v1/v1/embeddings 导致 404
+        embeddings-path: /embeddings
+        options:
+          model: qwen3.7-text-embedding # 向量模型（百炼该端点下不存在的模型名会被服务端报为 url error）
+          dimensions: 1024 # 向量维度
+    vectorstore: # 向量存储
+      redis:
+        index: spring_ai_index  # 索引名称
+        initialize-schema: true  # 初始化 schema
+        prefix: "doc:"  # 向量存储的 key 前缀

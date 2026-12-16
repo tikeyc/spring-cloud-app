@@ -1,5 +1,6 @@
 package com.tikeyc.ai.config;
 
+import com.tikeyc.ai.aitools.AITools;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
@@ -34,6 +35,7 @@ public class AIConfig {
                         MessageChatMemoryAdvisor.builder(chatMemory)
                                 .chatMemoryRetrieveSize(20)
                                 .build())
+                .defaultTools(new AITools())
                 .build();
     }
 }

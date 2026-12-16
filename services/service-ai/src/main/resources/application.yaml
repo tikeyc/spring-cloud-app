@@ -5,6 +5,7 @@ spring:
     name: service-ai
   profiles:
     include:
+      - redis
       - ai
       - aiapikey
   config:
