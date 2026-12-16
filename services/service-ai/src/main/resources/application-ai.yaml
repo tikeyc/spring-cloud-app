@@ -21,6 +21,10 @@ spring:
           dimensions: 1024 # 向量维度
     vectorstore: # 向量存储
       redis:
+        # 连接信息（host/port/password/timeout）直接复用 application-redis.yaml 的 spring.data.redis.*
+        # （主节点 6379，redis-stack-server 已带 RediSearch/RedisJSON 模块；6380 为只读从节点不能写向量）
+        # Spring AI M6 自动配置依赖 JedisConnectionFactory，项目用 Lettuce 不会触发，由 AIConfig 手动创建 RedisVectorStore
+        database: 0  # RediSearch 仅允许在 db0 建索引（FT.CREATE 换库会报 Cannot create index on db != 0），不能改成其他库；与业务缓存的隔离靠下面的 prefix 和独立 index 名
         index: spring_ai_index  # 索引名称
-        initialize-schema: true  # 初始化 schema
+        initialize-schema: true  # 初始化 schema（FT.CREATE 创建向量索引）
         prefix: "doc:"  # 向量存储的 key 前缀

@@ -7,18 +7,27 @@ import org.springframework.ai.chat.client.advisor.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.InMemoryChatMemory;
-import org.springframework.ai.openai.OpenAiEmbeddingModel;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.redis.RedisVectorStore;
+import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.StringUtils;
+import redis.clients.jedis.DefaultJedisClientConfig;
+import redis.clients.jedis.HostAndPort;
+import redis.clients.jedis.JedisPooled;
+
+import java.time.Duration;
 
 /**
  * Spring AI 配置：阿里云百炼（OpenAI 兼容模式）的 ChatModel / ChatClient.Builder
  * 由 spring-ai-openai starter 自动装配，这里基于自动注入的 Builder 暴露一个可直接使用的 ChatClient 单例
  */
 @Configuration
+@EnableConfigurationProperties(AiVectorStoreProperties.class)
 public class AIConfig {
 
     /**
@@ -44,10 +53,36 @@ public class AIConfig {
                 .build();
     }
 
+    /**
+     * Redis 向量库：Spring AI 1.0.0-M6 的 RedisVectorStoreAutoConfiguration 要求存在
+     * JedisConnectionFactory，而项目用的是 Lettuce（主从读写分离），自动配置不会注册 VectorStore，
+     * 这里用 JedisPooled 手动构建；连接信息直接复用 application-redis.yaml 的 spring.data.redis.*
+     * （主节点 6379，已升级为 redis-stack-server，具备 RediSearch/RedisJSON 模块）。
+     */
     @Bean
-    public VectorStore vectorStore(OpenAiEmbeddingModel openAiEmbeddingModel) {
-        // SimpleVectorStore内存持久化
-        return SimpleVectorStore.builder(openAiEmbeddingModel).build();
+    public VectorStore vectorStore(EmbeddingModel embeddingModel, RedisProperties redisProperties,
+                                   AiVectorStoreProperties properties) {
+        DefaultJedisClientConfig.Builder clientConfig = DefaultJedisClientConfig.builder()
+                .database(properties.getDatabase() != null ? properties.getDatabase() : redisProperties.getDatabase());
+        Duration timeout = redisProperties.getTimeout();
+        if (timeout != null) {
+            clientConfig.timeoutMillis((int) timeout.toMillis());
+        }
+        if (StringUtils.hasText(redisProperties.getUsername())) {
+            clientConfig.user(redisProperties.getUsername());
+        }
+        if (StringUtils.hasText(redisProperties.getPassword())) {
+            clientConfig.password(redisProperties.getPassword());
+        }
+        if (redisProperties.getSsl().isEnabled()) {
+            clientConfig.ssl(true);
+        }
+        JedisPooled jedis = new JedisPooled(new HostAndPort(redisProperties.getHost(), redisProperties.getPort()), clientConfig.build());
+        return RedisVectorStore.builder(jedis, embeddingModel)
+                .indexName(properties.getIndex())
+                .prefix(properties.getPrefix())
+                .initializeSchema(properties.isInitializeSchema())
+                .build();
     }
 
     @Bean
